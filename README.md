@@ -1,1 +1,1 @@
-# events-queue
+# message-queue
