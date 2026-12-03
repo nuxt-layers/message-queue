@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-type Kind = 'health' | 'subscriptions' | 'deliveries' | 'attempts'
+import { computed, ref, onMounted } from 'vue'
+type Kind = 'health' | 'subscriptions' | 'deliveries' | 'attempts' | 'custody' | 'controls' | 'administration'
 type Item = Record<string, unknown>
 const props = defineProps<{
  load: (kind: Kind, cursor: string | null) => Promise<{state:string; items?:readonly Item[]; observedAt?:{instant:string}; nextCursor?:string|null}>
  replay?: (deliveryId:string, reason:string, requestId:string) => Promise<{state:string; auditState?:string}>
+ control?: (request:Record<string,unknown>) => Promise<{state:string; auditState?:string}>
 }>()
 const kind = ref<Kind>('health')
 const rows = ref<readonly Item[]>([])
@@ -16,8 +17,10 @@ const selection = ref('')
 const reason = ref('')
 const confirmed = ref(false)
 const requestId = ref('')
-const kinds: {id:Kind;label:string}[] = [{id:'health',label:'Dashboard'},{id:'subscriptions',label:'Subscriptions'},{id:'deliveries',label:'Deliveries and recovery'},{id:'attempts',label:'Attempt history'}]
-const columns: Record<Kind,string[]> = {health:['state','count'],subscriptions:['subscriptionId','consumerId','eventType','revision','active'],deliveries:['deliveryId','eventId','consumerId','state','attempts','replayCount','acceptedAt'],attempts:['attemptId','deliveryId','ordinal','outcome','startedAt','finishedAt']}
+const controlRequest = ref<Record<string,unknown>|null>(null)
+const controlLabel = ref('')
+const kinds: {id:Kind;label:string}[] = [{id:'health',label:'Dashboard'},{id:'subscriptions',label:'Subscriptions'},{id:'deliveries',label:'Deliveries and recovery'},{id:'attempts',label:'Attempt history'},{id:'custody',label:'Custody history'},{id:'controls',label:'Control evidence'},{id:'administration',label:'Administration'}]
+const columns: Record<Kind,string[]> = {health:['state','count'],subscriptions:['subscriptionId','consumerId','eventType','revision','active'],deliveries:['deliveryId','eventId','consumerId','state','attempts','replayCount','acceptedAt'],attempts:['attemptId','deliveryId','ordinal','outcome','startedAt','finishedAt'],custody:['transportId','eventId','producerId','correlationId','acceptedAt'],controls:['controlId','action','targetId','occurredAt','auditState'],administration:['targetId','paused','revision','providerEvidence']}
 const keys = computed(()=>columns[kind.value])
 const field = (v:unknown) => v===null||v===undefined?'—':typeof v==='string'||typeof v==='number'||typeof v==='boolean'?String(v):'—'
 async function load(cursor:string|null=null) {
@@ -30,13 +33,19 @@ async function load(cursor:string|null=null) {
   status.value=rows.value.length?'Page loaded':'No records in this scope'
  }catch{status.value='Transport information unavailable'}finally{busy.value=false}
 }
-function choose(k:Kind){kind.value=k;selection.value='';reason.value='';confirmed.value=false;void load()}
-function prepare(id:string){selection.value=id;reason.value='';confirmed.value=false;requestId.value=globalThis.crypto.randomUUID()}
+function choose(k:Kind){kind.value=k;selection.value='';controlRequest.value=null;reason.value='';confirmed.value=false;void load()}
+onMounted(()=>{void load()})
+function prepare(id:string){controlRequest.value=null;selection.value=id;reason.value='';confirmed.value=false;requestId.value=globalThis.crypto.randomUUID()}
+function prepareControl(item:Item){
+ const action=kind.value==='administration'?(item.paused?'dispatch-resume':'dispatch-pause'):'subscription-revoke'
+ const targetId=kind.value==='administration'?'dispatch':field(item.subscriptionId)
+ prepare(targetId);controlLabel.value=action;controlRequest.value={action,targetId,expectedRevision:item.revision}
+}
 async function replay(){
- if(!props.replay||!confirmed.value||!selection.value||!reason.value.trim()||busy.value)return
+ if((controlRequest.value?!props.control:!props.replay)||!confirmed.value||!selection.value||!reason.value.trim()||busy.value)return
  busy.value=true
- try{const result=await props.replay(selection.value,reason.value,requestId.value);status.value=result.state==='committed'?'Replay committed; Audit: '+(result.auditState??'unknown'):result.state==='refused'?'Replay refused':'Replay outcome unknown; reconcile before submitting a new request';if(result.state==='committed'){selection.value='';confirmed.value=false}}
- catch{status.value='Replay outcome unknown; reconcile before submitting a new request'}finally{busy.value=false}
+ try{const result=controlRequest.value?await props.control!({...controlRequest.value,reason:reason.value,requestId:requestId.value}):await props.replay!(selection.value,reason.value,requestId.value);status.value=result.state==='committed'?'Control committed; Audit: '+(result.auditState??'unknown'):result.state==='refused'?'Control refused':'Control outcome unknown; reconcile before submitting a new request';if(result.state==='committed'){selection.value='';confirmed.value=false}}
+ catch{status.value='Control outcome unknown; reconcile before submitting a new request'}finally{busy.value=false}
 }
 </script>
 <template>
@@ -48,14 +57,14 @@ async function replay(){
   <div class="mq-actions"><button type="button" :disabled="busy" @click="load()">Refresh</button><button v-if="next" type="button" :disabled="busy" @click="load(next)">Next page</button></div>
   <p role="status" aria-live="polite">{{ status }}</p><p v-if="observed">Qualified observation: <time :datetime="observed">{{ observed }}</time></p>
   <div v-if="rows.length" class="mq-scroll" tabindex="0" role="region" aria-label="Transport records">
-   <table><caption>{{ kinds.find(k=>k.id===kind)?.label }} — authorised scope</caption><thead><tr><th v-for="key in keys" :key="key" scope="col">{{ key }}</th><th v-if="kind==='deliveries'&&props.replay" scope="col">Recovery</th></tr></thead>
-   <tbody><tr v-for="(item,i) in rows" :key="i"><td v-for="key in keys" :key="key">{{ field(item[key]) }}</td><td v-if="kind==='deliveries'&&props.replay"><button v-if="item.state==='quarantined'" type="button" :disabled="busy" @click="prepare(field(item.deliveryId))">Review replay</button></td></tr></tbody></table>
+   <table><caption>{{ kinds.find(k=>k.id===kind)?.label }} — authorised scope</caption><thead><tr><th v-for="key in keys" :key="key" scope="col">{{ key }}</th><th v-if="(kind==='deliveries'&&props.replay)||((kind==='subscriptions'||kind==='administration')&&props.control)" scope="col">Action</th></tr></thead>
+   <tbody><tr v-for="(item,i) in rows" :key="i"><td v-for="key in keys" :key="key">{{ field(item[key]) }}</td><td v-if="kind==='deliveries'&&props.replay"><button v-if="item.state==='quarantined'" type="button" :disabled="busy" @click="prepare(field(item.deliveryId))">Review replay</button></td><td v-if="(kind==='subscriptions'||kind==='administration')&&props.control"><button v-if="kind==='administration'||item.active" type="button" :disabled="busy" @click="prepareControl(item)">{{ kind==='administration'?(item.paused?'Review resume':'Review pause'):'Review revocation' }}</button></td></tr></tbody></table>
   </div>
   <form v-if="selection" class="mq-recovery" @submit.prevent="replay">
-   <h2>Confirm single-delivery replay</h2><p>Delivery: {{ selection }}</p><p>Replay may duplicate consumer intake. The source event identity is retained.</p>
+   <h2>Confirm {{ controlRequest ? controlLabel : 'single-delivery replay' }}</h2><p>Target: {{ selection }}</p><p v-if="!controlRequest">Replay may duplicate consumer intake. The source event identity is retained.</p><p v-else>The action is scoped and requires server-side authorisation.</p>
    <label for="mq-reason">Reason</label><textarea id="mq-reason" v-model="reason" maxlength="2048" required :disabled="busy"/>
-   <label><input v-model="confirmed" type="checkbox" :disabled="busy"> I confirm this scoped replay</label>
-   <div class="mq-actions"><button type="submit" :disabled="busy||!confirmed||!reason.trim()">Request replay</button><button type="button" :disabled="busy" @click="selection=''">Cancel</button></div>
+   <label><input v-model="confirmed" type="checkbox" :disabled="busy"> I confirm this scoped control</label>
+   <div class="mq-actions"><button type="submit" :disabled="busy||!confirmed||!reason.trim()">Request control</button><button type="button" :disabled="busy" @click="selection=''">Cancel</button></div>
   </form>
  </section>
 </template>
