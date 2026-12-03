@@ -15,5 +15,25 @@
   },
   "devDependencies": {
     "typescript": "6.0.3"
+  },
+  "exports": {
+    ".": "./nuxt.config.ts",
+    "./core": "./src/index.ts",
+    "./server": "./src/runtime.ts",
+    "./operator": "./app/components/message-queue/Operations.vue",
+    "./outbox": "./src/outbox.ts",
+    "./audit": "./src/audit-outbox.ts"
+  },
+  "peerDependencies": {
+    "nuxt": "^4.6.0",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "nuxt": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
   }
 }
