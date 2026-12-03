@@ -19,8 +19,10 @@ const confirmed = ref(false)
 const requestId = ref('')
 const controlRequest = ref<Record<string,unknown>|null>(null)
 const controlLabel = ref('')
+const subscriptionEditor = ref(false)
+const draft = ref({subscriptionId:'',consumerId:'',producerId:'',eventType:'',schemaVersion:1,classification:'',expectedRevision:0})
 const kinds: {id:Kind;label:string}[] = [{id:'health',label:'Dashboard'},{id:'subscriptions',label:'Subscriptions'},{id:'deliveries',label:'Deliveries and recovery'},{id:'attempts',label:'Attempt history'},{id:'custody',label:'Custody history'},{id:'controls',label:'Control evidence'},{id:'administration',label:'Administration'}]
-const columns: Record<Kind,string[]> = {health:['state','count'],subscriptions:['subscriptionId','consumerId','eventType','revision','active'],deliveries:['deliveryId','eventId','consumerId','state','attempts','replayCount','acceptedAt'],attempts:['attemptId','deliveryId','ordinal','outcome','startedAt','finishedAt'],custody:['transportId','eventId','producerId','correlationId','acceptedAt'],controls:['controlId','action','targetId','occurredAt','auditState'],administration:['targetId','paused','revision','providerEvidence']}
+const columns: Record<Kind,string[]> = {health:['state','count'],subscriptions:['subscriptionId','consumerId','producerId','eventType','schemaVersion','classification','revision','active'],deliveries:['deliveryId','eventId','consumerId','state','attempts','replayCount','acceptedAt'],attempts:['attemptId','deliveryId','ordinal','outcome','startedAt','finishedAt'],custody:['transportId','eventId','producerId','correlationId','acceptedAt'],controls:['controlId','action','targetId','occurredAt','auditState'],administration:['targetId','paused','revision','providerEvidence']}
 const keys = computed(()=>columns[kind.value])
 const field = (v:unknown) => v===null||v===undefined?'—':typeof v==='string'||typeof v==='number'||typeof v==='boolean'?String(v):'—'
 async function load(cursor:string|null=null) {
@@ -33,9 +35,18 @@ async function load(cursor:string|null=null) {
   status.value=rows.value.length?'Page loaded':'No records in this scope'
  }catch{status.value='Transport information unavailable'}finally{busy.value=false}
 }
-function choose(k:Kind){kind.value=k;selection.value='';controlRequest.value=null;reason.value='';confirmed.value=false;void load()}
+function choose(k:Kind){kind.value=k;selection.value='';controlRequest.value=null;subscriptionEditor.value=false;reason.value='';confirmed.value=false;void load()}
 onMounted(()=>{void load()})
 function prepare(id:string){controlRequest.value=null;selection.value=id;reason.value='';confirmed.value=false;requestId.value=globalThis.crypto.randomUUID()}
+function editSubscription(item?:Item){
+ selection.value='';subscriptionEditor.value=true
+ draft.value=item?{subscriptionId:field(item.subscriptionId),consumerId:field(item.consumerId),producerId:field(item.producerId),eventType:field(item.eventType),schemaVersion:Number(item.schemaVersion),classification:field(item.classification),expectedRevision:Number(item.revision)}:{subscriptionId:'',consumerId:'',producerId:'',eventType:'',schemaVersion:1,classification:'',expectedRevision:0}
+}
+function reviewSubscription(){
+ const {subscriptionId,...details}=draft.value
+ if(!subscriptionId.trim()||!details.consumerId.trim()||!details.producerId.trim()||!details.eventType.trim()||!details.classification.trim()||!Number.isInteger(details.schemaVersion)||details.schemaVersion<1)return
+ prepare(subscriptionId);controlLabel.value='subscription registration or change';controlRequest.value={action:'subscription-put',targetId:subscriptionId,...details};subscriptionEditor.value=false
+}
 function prepareControl(item:Item){
  const action=kind.value==='administration'?(item.paused?'dispatch-resume':'dispatch-pause'):'subscription-revoke'
  const targetId=kind.value==='administration'?'dispatch':field(item.subscriptionId)
@@ -55,11 +66,22 @@ async function replay(){
    <button v-for="k in kinds" :key="k.id" type="button" :aria-pressed="kind===k.id" :disabled="busy" @click="choose(k.id)">{{ k.label }}</button>
   </nav>
   <div class="mq-actions"><button type="button" :disabled="busy" @click="load()">Refresh</button><button v-if="next" type="button" :disabled="busy" @click="load(next)">Next page</button></div>
+  <button v-if="kind==='subscriptions'&&props.control" type="button" :disabled="busy" @click="editSubscription()">Register subscription</button>
   <p role="status" aria-live="polite">{{ status }}</p><p v-if="observed">Qualified observation: <time :datetime="observed">{{ observed }}</time></p>
   <div v-if="rows.length" class="mq-scroll" tabindex="0" role="region" aria-label="Transport records">
    <table><caption>{{ kinds.find(k=>k.id===kind)?.label }} — authorised scope</caption><thead><tr><th v-for="key in keys" :key="key" scope="col">{{ key }}</th><th v-if="(kind==='deliveries'&&props.replay)||((kind==='subscriptions'||kind==='administration')&&props.control)" scope="col">Action</th></tr></thead>
-   <tbody><tr v-for="(item,i) in rows" :key="i"><td v-for="key in keys" :key="key">{{ field(item[key]) }}</td><td v-if="kind==='deliveries'&&props.replay"><button v-if="item.state==='quarantined'" type="button" :disabled="busy" @click="prepare(field(item.deliveryId))">Review replay</button></td><td v-if="(kind==='subscriptions'||kind==='administration')&&props.control"><button v-if="kind==='administration'||item.active" type="button" :disabled="busy" @click="prepareControl(item)">{{ kind==='administration'?(item.paused?'Review resume':'Review pause'):'Review revocation' }}</button></td></tr></tbody></table>
+   <tbody><tr v-for="(item,i) in rows" :key="i"><td v-for="key in keys" :key="key">{{ field(item[key]) }}</td><td v-if="kind==='deliveries'&&props.replay"><button v-if="item.state==='quarantined'" type="button" :disabled="busy" @click="prepare(field(item.deliveryId))">Review replay</button></td><td v-if="(kind==='subscriptions'||kind==='administration')&&props.control"><button v-if="kind==='administration'||item.active" type="button" :disabled="busy" @click="prepareControl(item)">{{ kind==='administration'?(item.paused?'Review resume':'Review pause'):'Review revocation' }}</button><button v-if="kind==='subscriptions'" type="button" :disabled="busy" @click="editSubscription(item)">Review change</button></td></tr></tbody></table>
   </div>
+  <form v-if="subscriptionEditor" class="mq-recovery" @submit.prevent="reviewSubscription">
+   <h2>Subscription registration or change</h2>
+   <label>Subscription ID <input v-model="draft.subscriptionId" required maxlength="512" :readonly="draft.expectedRevision>0"></label>
+   <label>Consumer ID <input v-model="draft.consumerId" required maxlength="512"></label>
+   <label>Producer ID <input v-model="draft.producerId" required maxlength="512"></label>
+   <label>Event type <input v-model="draft.eventType" required maxlength="512"></label>
+   <label>Schema version <input v-model.number="draft.schemaVersion" type="number" required min="1" step="1"></label>
+   <label>Classification <input v-model="draft.classification" required maxlength="512"></label>
+   <div class="mq-actions"><button type="submit">Review subscription</button><button type="button" @click="subscriptionEditor=false">Cancel</button></div>
+  </form>
   <form v-if="selection" class="mq-recovery" @submit.prevent="replay">
    <h2>Confirm {{ controlRequest ? controlLabel : 'single-delivery replay' }}</h2><p>Target: {{ selection }}</p><p v-if="!controlRequest">Replay may duplicate consumer intake. The source event identity is retained.</p><p v-else>The action is scoped and requires server-side authorisation.</p>
    <label for="mq-reason">Reason</label><textarea id="mq-reason" v-model="reason" maxlength="2048" required :disabled="busy"/>
