@@ -2,10 +2,10 @@ import type {ClockPort,Envelope,QualifiedTime} from './index.ts';
 export type Lease = Readonly<{deliveryId:string;attemptId:string;tenantId:string;consumerId:string;subscriptionId:string;subscriptionRevision:number;transportId:string;leaseUntil:string}>;
 export type Outcome = 'acknowledged'|'retry'|'unknown'|'quarantined';
 export type Disposition = {state:'committed';outcome:Outcome}|{state:'refused'|'unknown'};
-export type HistoryKind = 'deliveries'|'subscriptions'|'attempts'|'health'|'custody'|'controls';
+export type HistoryKind = 'deliveries'|'subscriptions'|'attempts'|'health'|'custody'|'controls'|'administration';
 export type Control = Readonly<{tenantId:string;actorId:string;requestId:string;targetId:string;reason:string;policyRevision:string} & (
  {action:'subscription-put';expectedRevision:number;consumerId:string;producerId:string;eventType:string;schemaVersion:number;classification:string} |
- {action:'subscription-revoke';expectedRevision:number} | {action:'replay'})>;
+ {action:'subscription-revoke';expectedRevision:number} | {action:'dispatch-pause'|'dispatch-resume';expectedRevision:number} | {action:'replay'})>;
 export type ControlResult = {state:'committed';controlId:string;auditState:string}|{state:'refused'|'unknown';code?:string};
 export type HistoryResult = {state:'available';items:readonly Record<string,unknown>[];observedAt:QualifiedTime;nextCursor:string|null;completeness:'page'|'aggregate'}|{state:'refused'|'unavailable'};
 export interface DeliveryPort {
@@ -49,18 +49,18 @@ export function createMessageQueue<Context>(port:DeliveryPort,clock:ClockPort,au
    } catch {return {state:'unavailable'}}
   },
   async history(context:Context,tenantId:string,kind:HistoryKind,cursor:string|null=null,limit=50):Promise<HistoryResult>{
-   if(!bounded(tenantId)||!['deliveries','subscriptions','attempts','health','custody','controls'].includes(kind)||!Number.isInteger(limit)||limit<1||limit>100||(cursor!==null&&!bounded(cursor)))return {state:'refused'};
+   if(!bounded(tenantId)||!['deliveries','subscriptions','attempts','health','custody','controls','administration'].includes(kind)||!Number.isInteger(limit)||limit<1||limit>100||(cursor!==null&&!bounded(cursor)))return {state:'refused'};
    try {
     if(!await authority.history(context,tenantId,kind))return {state:'refused'};
     const observedAt=await time();if(!observedAt)return {state:'unavailable'};
     const items=await port.history(tenantId,kind,cursor,limit);if(!items)return {state:'unavailable'};
     const key=kind==='deliveries'?'deliveryId':kind==='subscriptions'?'subscriptionId':kind==='custody'?'transportId':kind==='controls'?'controlId':'attemptId';
     const last=items.at(-1)?.[key];
-    return {state:'available',items,observedAt,nextCursor:kind!=='health'&&items.length===limit&&typeof last==='string'?last:null,completeness:kind==='health'?'aggregate':'page'};
+    return {state:'available',items,observedAt,nextCursor:kind!=='health'&&kind!=='administration'&&items.length===limit&&typeof last==='string'?last:null,completeness:kind==='health'||kind==='administration'?'aggregate':'page'};
    } catch {return {state:'unavailable'}}
   },
   async control(context:Context,request:Control):Promise<ControlResult>{
-   if(!request||!['subscription-put','subscription-revoke','replay'].includes(request.action)||![request.tenantId,request.actorId,request.requestId,request.targetId,request.policyRevision].every(v=>bounded(v))||!bounded(request.reason,2048))return {state:'refused'};
+   if(!request||!['subscription-put','subscription-revoke','replay','dispatch-pause','dispatch-resume'].includes(request.action)||![request.tenantId,request.actorId,request.requestId,request.targetId,request.policyRevision].every(v=>bounded(v))||!bounded(request.reason,2048))return {state:'refused'};
    if(request.action!=='replay'&&(!Number.isSafeInteger(request.expectedRevision)||request.expectedRevision<0))return {state:'refused'};
    if(request.action==='subscription-put'&&(![request.consumerId,request.producerId,request.eventType,request.classification].every(v=>bounded(v))||!Number.isInteger(request.schemaVersion)||request.schemaVersion<1))return {state:'refused'};
    try {
