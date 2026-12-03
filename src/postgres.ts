@@ -14,7 +14,7 @@ export function postgresCustody(sql:RuntimeSql):CustodyPort {
    const r=receipt as Record<string,unknown>;
    if(r.state==='accepted'&&typeof r.transportId==='string'&&r.eventId===claim.event.eventId&&r.checkpoint===claim.checkpoint)
     return {state:'accepted',transportId:r.transportId,eventId:claim.event.eventId,checkpoint:claim.checkpoint};
-   if(r.state==='refused'&&(r.code==='invalid-envelope'||r.code==='identity-conflict'))return {state:'refused',code:r.code};
+   if(r.state==='refused'&&(r.code==='invalid-envelope'||r.code==='identity-conflict'||r.code==='backpressure'))return {state:'refused',code:r.code};
    return {state:'unknown',code:'invalid-provider-receipt'};
   } catch {return {state:'unknown',code:'custody-unconfirmed'}}
  }};
