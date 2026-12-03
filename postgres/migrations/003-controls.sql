@@ -14,7 +14,7 @@ BEGIN
  IF p_time->>'quality' IS DISTINCT FROM 'qualified' OR nullif(p_time->>'evidenceId','') IS NULL OR nullif(p_time->>'instant','') IS NULL
  OR nullif(tenant,'') IS NULL OR nullif(target,'') IS NULL OR nullif(req,'') IS NULL
  OR nullif(p_request->>'actorId','') IS NULL OR nullif(p_request->>'reason','') IS NULL OR nullif(p_request->>'policyRevision','') IS NULL
- OR action_name IS NULL OR action_name NOT IN ('subscription-put','subscription-revoke','replay')
+ OR action_name IS NULL OR action_name NOT IN ('subscription-put','subscription-revoke','replay','dispatch-pause','dispatch-resume')
  OR octet_length(p_request::text)>16384 THEN RETURN jsonb_build_object('state','refused'); END IF;
  now_at:=(p_time->>'instant')::timestamptz;
  PERFORM pg_advisory_xact_lock(174302,1);
@@ -39,6 +39,13 @@ BEGIN
    IF revision=0 THEN RETURN jsonb_build_object('state','refused'); END IF;
    UPDATE message_queue.subscription SET active=false,revision=revision+1 WHERE tenant_id=tenant AND subscription_id=target;
   END IF;
+ ELSIF action_name IN ('dispatch-pause','dispatch-resume') THEN
+  IF target IS DISTINCT FROM 'dispatch' THEN RETURN jsonb_build_object('state','refused'); END IF;
+  SELECT p.revision INTO revision FROM message_queue.dispatch_policy p WHERE p.tenant_id=tenant;
+  revision:=coalesce(revision,0);
+  IF p_request->>'expectedRevision' IS DISTINCT FROM revision::text THEN RETURN jsonb_build_object('state','refused','code','revision-conflict'); END IF;
+  INSERT INTO message_queue.dispatch_policy(tenant_id,paused,revision) VALUES(tenant,action_name='dispatch-pause',revision+1)
+  ON CONFLICT(tenant_id) DO UPDATE SET paused=excluded.paused,revision=excluded.revision;
  ELSE
   LOCK TABLE message_queue.subscription IN SHARE MODE;
   SELECT * INTO d FROM message_queue.delivery WHERE tenant_id=tenant AND delivery_id=target::uuid FOR UPDATE;
@@ -82,6 +89,9 @@ BEGIN
    SELECT a.attempt_id::text AS "attemptId",a.delivery_id AS "deliveryId",a.ordinal,a.started_at AS "startedAt",a.finished_at AS "finishedAt",a.clock_evidence AS "clockEvidence",a.finish_evidence AS "finishEvidence",a.outcome FROM message_queue.attempt a JOIN message_queue.delivery d ON d.delivery_id=a.delivery_id
    WHERE d.tenant_id=p_tenant AND (p_cursor IS NULL OR a.attempt_id>p_cursor::uuid) ORDER BY a.attempt_id LIMIT p_limit
   ) x;
+ ELSIF p_kind='administration' THEN
+  SELECT jsonb_build_array(jsonb_build_object('targetId','dispatch','paused',coalesce(p.paused,false),'revision',coalesce(p.revision,0),'providerEvidence','not-observed')) INTO items
+  FROM (SELECT 1) x LEFT JOIN message_queue.dispatch_policy p ON p.tenant_id=p_tenant;
  ELSIF p_kind='health' THEN
   SELECT coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) INTO items FROM (SELECT state,count(*)::text AS count FROM message_queue.delivery WHERE tenant_id=p_tenant GROUP BY state ORDER BY state) x;
  ELSE RETURN NULL;
