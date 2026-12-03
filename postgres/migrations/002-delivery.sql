@@ -6,6 +6,9 @@ ALTER TABLE message_queue.delivery ADD COLUMN IF NOT EXISTS cycle_attempts integ
 ALTER TABLE message_queue.delivery ADD COLUMN IF NOT EXISTS lease_until timestamptz;
 ALTER TABLE message_queue.delivery ADD COLUMN IF NOT EXISTS attempt_id uuid;
 ALTER TABLE message_queue.delivery ADD COLUMN IF NOT EXISTS replay_count integer NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS message_queue.dispatch_policy (
+ tenant_id text PRIMARY KEY, paused boolean NOT NULL DEFAULT false, revision bigint NOT NULL CHECK(revision>0)
+);
 CREATE TABLE IF NOT EXISTS message_queue.attempt (
  attempt_id uuid PRIMARY KEY, delivery_id uuid NOT NULL REFERENCES message_queue.delivery(delivery_id),
  ordinal integer NOT NULL, started_at timestamptz NOT NULL, clock_evidence text NOT NULL,
@@ -39,6 +42,10 @@ BEGIN
  IF d.state='leased' THEN
   UPDATE message_queue.attempt SET outcome='unknown',finished_at=now_at,finish_evidence=evidence WHERE attempt_id=d.attempt_id AND outcome='leased';
  END IF;
+ IF EXISTS(SELECT 1 FROM message_queue.dispatch_policy p WHERE p.tenant_id=d.tenant_id AND p.paused) THEN
+  IF d.state='leased' THEN UPDATE message_queue.delivery SET state='unknown',attempt_id=NULL,lease_until=NULL WHERE delivery_id=d.delivery_id; END IF;
+  RETURN NULL;
+ END IF;
  SELECT * INTO s FROM message_queue.subscription WHERE tenant_id=d.tenant_id AND subscription_id=d.subscription_id;
  IF NOT FOUND OR NOT s.active OR s.revision<>d.subscription_revision OR s.consumer_id<>d.consumer_id THEN
   IF NOT pgmq.delete('nl_message_queue_delivery',q.msg_id) THEN RAISE EXCEPTION 'Transport delete unconfirmed'; END IF;
@@ -63,7 +70,8 @@ RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp A
  JOIN message_queue.subscription s ON s.tenant_id=d.tenant_id AND s.subscription_id=d.subscription_id
  WHERE d.delivery_id=p_delivery AND d.attempt_id=p_attempt AND d.state='leased'
  AND p_time->>'quality'='qualified' AND nullif(p_time->>'evidenceId','') IS NOT NULL
- AND d.lease_until>(p_time->>'instant')::timestamptz AND s.active AND s.revision=d.subscription_revision AND s.consumer_id=d.consumer_id
+ AND d.lease_until>(p_time->>'instant')::timestamptz
+ AND NOT EXISTS(SELECT 1 FROM message_queue.dispatch_policy p WHERE p.tenant_id=d.tenant_id AND p.paused) AND s.active AND s.revision=d.subscription_revision AND s.consumer_id=d.consumer_id
 $$;
 CREATE OR REPLACE FUNCTION message_queue.finish_attempt(p_delivery uuid,p_attempt uuid,p_tenant text,p_consumer text,p_outcome text,p_time jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
