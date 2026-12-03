@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS message_queue.delivery (
 CREATE OR REPLACE FUNCTION message_queue.accept_committed(p_claim jsonb,p_time jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE e jsonb := p_claim->'event'; existing message_queue.custody%ROWTYPE;
- d record; mid bigint;
+ d record; mid bigint; fanout integer;
 BEGIN
  IF jsonb_typeof(e) IS DISTINCT FROM 'object'
  OR p_time->>'quality' IS DISTINCT FROM 'qualified'
@@ -43,24 +43,38 @@ BEGIN
  OR nullif(e->>'eventId','') IS NULL
  OR nullif(e->>'eventType','') IS NULL
  OR nullif(e->>'classification','') IS NULL
+ OR nullif(e->>'resourceId','') IS NULL
+ OR nullif(e->>'resourceRevision','') IS NULL
+ OR nullif(e->>'correlationId','') IS NULL
+ OR e->'occurredAt'->>'quality' IS DISTINCT FROM 'qualified'
+ OR nullif(e->'occurredAt'->>'evidenceId','') IS NULL
+ OR nullif(e->'occurredAt'->>'instant','') IS NULL
+ OR NOT (e ? 'payload')
  OR jsonb_typeof(e->'schemaVersion') IS DISTINCT FROM 'number'
  OR (e->>'schemaVersion')::integer < 1
  OR octet_length(p_claim::text)>262144 THEN
  RETURN jsonb_build_object('state','refused','code','invalid-envelope');
  END IF;
- -- Serialize routing changes with intake (registration must use same table lock).
+ -- Bound concurrency for the initial single-DB provider; never block on a consumer callback.
+ PERFORM pg_advisory_xact_lock(174302,1);
  LOCK TABLE message_queue.subscription IN SHARE MODE;
- INSERT INTO message_queue.custody(tenant_id,producer_id,event_id,checkpoint,commitment_evidence,envelope,accepted_at,clock_evidence)
- VALUES(e->>'tenantId',e->>'producerId',e->>'eventId',p_claim->>'checkpoint',p_claim->>'commitmentEvidence',e,(p_time->>'instant')::timestamptz,p_time->>'evidenceId')
- ON CONFLICT(tenant_id,producer_id,event_id) DO NOTHING RETURNING * INTO existing;
- IF NOT FOUND THEN
-  SELECT * INTO STRICT existing FROM message_queue.custody
-  WHERE tenant_id=e->>'tenantId' AND producer_id=e->>'producerId' AND event_id=e->>'eventId';
+ SELECT * INTO existing FROM message_queue.custody
+ WHERE tenant_id=e->>'tenantId' AND producer_id=e->>'producerId' AND event_id=e->>'eventId';
+ IF FOUND THEN
   IF existing.envelope IS DISTINCT FROM e OR existing.checkpoint IS DISTINCT FROM p_claim->>'checkpoint'
     OR existing.commitment_evidence IS DISTINCT FROM p_claim->>'commitmentEvidence' THEN
    RETURN jsonb_build_object('state','refused','code','identity-conflict');
   END IF;
  ELSE
+  SELECT count(*) INTO fanout FROM message_queue.subscription s WHERE s.active AND s.tenant_id=e->>'tenantId' AND s.producer_id=e->>'producerId' AND s.event_type=e->>'eventType' AND s.schema_version=(e->>'schemaVersion')::integer AND s.classification=e->>'classification';
+  -- Conservative fixed initial limits. Source remains pending on refusal; duplicate reconciliation precedes quotas.
+  IF fanout>100 OR (SELECT count(*) FROM message_queue.custody WHERE tenant_id=e->>'tenantId')>=100000
+   OR (SELECT count(*) FROM message_queue.delivery WHERE tenant_id=e->>'tenantId' AND state NOT IN ('acknowledged','revoked'))+fanout>10000 THEN
+   RETURN jsonb_build_object('state','refused','code','backpressure');
+  END IF;
+  INSERT INTO message_queue.custody(tenant_id,producer_id,event_id,checkpoint,commitment_evidence,envelope,accepted_at,clock_evidence)
+  VALUES(e->>'tenantId',e->>'producerId',e->>'eventId',p_claim->>'checkpoint',p_claim->>'commitmentEvidence',e,(p_time->>'instant')::timestamptz,p_time->>'evidenceId')
+  RETURNING * INTO existing;
   FOR d IN
    INSERT INTO message_queue.delivery(tenant_id,transport_id,subscription_id,subscription_revision,consumer_id)
    SELECT s.tenant_id,existing.transport_id,s.subscription_id,s.revision,s.consumer_id
