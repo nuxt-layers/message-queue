@@ -7,6 +7,7 @@ Owner: Message Queue. Infrastructure provisions the PostgreSQL database and iden
 | message_queue.custody | source identity, checkpoint, commitment evidence, minimal authorised envelope, qualified acceptance time | Transport custody; source event meaning remains with producer |
 | message_queue.subscription | tenant, subscription revision, consumer, producer, event version, classification, active flag | Routing only |
 | message_queue.delivery | independent delivery identity, revision, provider pointer, state, lease, replay and attempt counters | Transport disposition |
+| message_queue.dispatch_policy | tenant dispatch pause and revision | Transport administration |
 | message_queue.attempt | immutable attempt identity/ordinal, qualified start/finish, outcome | Delivery history |
 | message_queue.control_event | scope, actor, action, reason, policy, request identity, qualified time, separate Audit receipt | Committed MQ-owned control evidence; not Audit evidential custody |
 | pgmq.q_nl_message_queue_delivery | fixed private queue of delivery references and provider visibility metadata | Provider adapter only |
