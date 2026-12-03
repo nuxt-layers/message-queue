@@ -62,6 +62,16 @@ BEGIN
    SELECT d.delivery_id::text AS "deliveryId",c.transport_id AS "transportId",c.event_id AS "eventId",c.producer_id AS "producerId",c.envelope->>'correlationId' AS "correlationId",d.subscription_id AS "subscriptionId",d.consumer_id AS "consumerId",d.state,d.attempts,d.replay_count AS "replayCount",c.accepted_at AS "acceptedAt",c.clock_evidence AS "clockEvidence"
    FROM message_queue.delivery d JOIN message_queue.custody c ON c.transport_id=d.transport_id WHERE d.tenant_id=p_tenant AND (p_cursor IS NULL OR d.delivery_id>p_cursor::uuid) ORDER BY d.delivery_id LIMIT p_limit
   ) x;
+ ELSIF p_kind='custody' THEN
+  SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."transportId"),'[]'::jsonb) INTO items FROM (
+   SELECT transport_id::text AS "transportId",producer_id AS "producerId",event_id AS "eventId",envelope->>'eventType' AS "eventType",envelope->>'correlationId' AS "correlationId",accepted_at AS "acceptedAt",clock_evidence AS "clockEvidence"
+   FROM message_queue.custody WHERE tenant_id=p_tenant AND (p_cursor IS NULL OR transport_id>p_cursor::uuid) ORDER BY transport_id LIMIT p_limit
+  ) x;
+ ELSIF p_kind='controls' THEN
+  SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."controlId"),'[]'::jsonb) INTO items FROM (
+   SELECT control_id::text AS "controlId",action,target_id AS "targetId",policy_revision AS "policyRevision",occurred_at AS "occurredAt",clock_evidence AS "clockEvidence",audit_state AS "auditState"
+   FROM message_queue.control_event WHERE tenant_id=p_tenant AND (p_cursor IS NULL OR control_id>p_cursor::uuid) ORDER BY control_id LIMIT p_limit
+  ) x;
  ELSIF p_kind='subscriptions' THEN
   SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x."subscriptionId"),'[]'::jsonb) INTO items FROM (
    SELECT subscription_id AS "subscriptionId",consumer_id AS "consumerId",producer_id AS "producerId",event_type AS "eventType",schema_version AS "schemaVersion",classification,revision,active FROM message_queue.subscription
