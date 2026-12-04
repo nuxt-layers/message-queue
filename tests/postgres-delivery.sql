@@ -38,6 +38,13 @@ BEGIN
  IF m IS NULL OR m->>'deliveryId' IS DISTINCT FROM id::text OR m->>'attemptId' IS NOT DISTINCT FROM attempt::text THEN RAISE EXCEPTION 'Replay identity failed'; END IF;
  IF jsonb_array_length(message_queue.history('wrong-tenant','deliveries',NULL,100))<>0 THEN RAISE EXCEPTION 'History escaped tenant scope'; END IF;
  IF jsonb_array_length(message_queue.history('mq-delivery-fixture','attempts',NULL,100))<>3 THEN RAISE EXCEPTION 'Attempt history missing'; END IF;
+ result:=message_queue.history('mq-delivery-fixture','overview',NULL,50)->0;
+ IF result->>'custodyCount' IS DISTINCT FROM '1' OR result->>'activeSubscriptions' IS DISTINCT FROM '2'
+ OR result->>'pendingAudit' IS DISTINCT FROM '3' OR result->'deliveryCounts'->>'acknowledged' IS DISTINCT FROM '1'
+ OR result->'deliveryCounts'->>'leased' IS DISTINCT FROM '1' OR result->>'providerEvidence' IS DISTINCT FROM 'not-observed' THEN RAISE EXCEPTION 'Overview aggregate incorrect'; END IF;
+ result:=message_queue.history('wrong-tenant','overview',NULL,50)->0;
+ IF result->>'custodyCount' IS DISTINCT FROM '0' OR result->>'activeSubscriptions' IS DISTINCT FROM '0'
+ OR result->>'pendingAudit' IS DISTINCT FROM '0' OR result->'deliveryCounts' IS DISTINCT FROM '{}'::jsonb THEN RAISE EXCEPTION 'Overview escaped tenant scope'; END IF;
  IF jsonb_array_length(message_queue.audit_pending('mq-delivery-fixture',100))<>3 THEN RAISE EXCEPTION 'Audit evidence missing'; END IF;
  IF NOT message_queue.audit_receipt('mq-delivery-fixture',(a->>'controlId')::uuid,'accepted','fixture-audit-receipt',t) THEN RAISE EXCEPTION 'Audit checkpoint failed'; END IF;
  IF jsonb_array_length(message_queue.audit_pending('mq-delivery-fixture',100))<>2 THEN RAISE EXCEPTION 'Audit checkpoint not independent'; END IF;
