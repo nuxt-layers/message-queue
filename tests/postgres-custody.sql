@@ -21,13 +21,18 @@ BEGIN
  IF a->>'state' IS DISTINCT FROM 'accepted' OR a IS DISTINCT FROM b THEN RAISE EXCEPTION 'Custody or idempotency failed'; END IF;
  b:=message_queue.accept_committed(jsonb_set(c,'{event,payload}','{"test":false}'),t);
  IF b->>'code' IS DISTINCT FROM 'identity-conflict' THEN RAISE EXCEPTION 'Conflicting duplicate accepted'; END IF;
- IF has_table_privilege(current_user,'message_queue.custody','SELECT') OR has_table_privilege(current_user,'pgmq.q_nl_message_queue_delivery','SELECT') THEN RAISE EXCEPTION 'Runtime can read private tables'; END IF;
+ IF has_schema_privilege(current_user,'pgmq','USAGE') OR has_table_privilege(current_user,'message_queue.custody','SELECT') THEN RAISE EXCEPTION 'Runtime has excessive private storage privileges'; END IF;
  BEGIN
   PERFORM * FROM message_queue.custody;
   RAISE EXCEPTION 'Runtime direct custody access allowed';
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
-END $$;
+ BEGIN
+  PERFORM * FROM pgmq.q_nl_message_queue_delivery;
+  RAISE EXCEPTION 'Runtime direct PGMQ access allowed';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END $;
 RESET ROLE;
 SET LOCAL ROLE nl_message_queue_migration;
 DO $$
