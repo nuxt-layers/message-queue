@@ -2,7 +2,7 @@ import type {ClockPort,Envelope,QualifiedTime} from './index.ts';
 export type Lease = Readonly<{deliveryId:string;attemptId:string;tenantId:string;consumerId:string;subscriptionId:string;subscriptionRevision:number;transportId:string;leaseUntil:string}>;
 export type Outcome = 'acknowledged'|'retry'|'unknown'|'quarantined';
 export type Disposition = {state:'committed';outcome:Outcome}|{state:'refused'|'unknown'};
-export type HistoryKind = 'deliveries'|'subscriptions'|'attempts'|'health'|'custody'|'controls'|'administration';
+export type HistoryKind = 'deliveries'|'subscriptions'|'attempts'|'health'|'custody'|'controls'|'administration'|'overview';
 export type Control = Readonly<{tenantId:string;actorId:string;requestId:string;targetId:string;reason:string;policyRevision:string} & (
  {action:'subscription-put';expectedRevision:number;consumerId:string;producerId:string;eventType:string;schemaVersion:number;classification:string} |
  {action:'subscription-revoke';expectedRevision:number} | {action:'dispatch-pause'|'dispatch-resume';expectedRevision:number} | {action:'replay'})>;
@@ -49,14 +49,14 @@ export function createMessageQueue<Context>(port:DeliveryPort,clock:ClockPort,au
    } catch {return {state:'unavailable'}}
   },
   async history(context:Context,tenantId:string,kind:HistoryKind,cursor:string|null=null,limit=50):Promise<HistoryResult>{
-   if(!bounded(tenantId)||!['deliveries','subscriptions','attempts','health','custody','controls','administration'].includes(kind)||!Number.isInteger(limit)||limit<1||limit>100||(cursor!==null&&!bounded(cursor)))return {state:'refused'};
+   if(!bounded(tenantId)||!['deliveries','subscriptions','attempts','health','custody','controls','administration','overview'].includes(kind)||!Number.isInteger(limit)||limit<1||limit>100||(cursor!==null&&!bounded(cursor)))return {state:'refused'};
    try {
     if(!await authority.history(context,tenantId,kind))return {state:'refused'};
     const observedAt=await time();if(!observedAt)return {state:'unavailable'};
     const items=await port.history(tenantId,kind,cursor,limit);if(!items)return {state:'unavailable'};
     const key=kind==='deliveries'?'deliveryId':kind==='subscriptions'?'subscriptionId':kind==='custody'?'transportId':kind==='controls'?'controlId':'attemptId';
     const last=items.at(-1)?.[key];
-    return {state:'available',items,observedAt,nextCursor:kind!=='health'&&kind!=='administration'&&items.length===limit&&typeof last==='string'?last:null,completeness:kind==='health'||kind==='administration'?'aggregate':'page'};
+    return {state:'available',items,observedAt,nextCursor:kind!=='health'&&kind!=='administration'&&kind!=='overview'&&items.length===limit&&typeof last==='string'?last:null,completeness:kind==='health'||kind==='administration'||kind==='overview'?'aggregate':'page'};
    } catch {return {state:'unavailable'}}
   },
   async control(context:Context,request:Control):Promise<ControlResult>{
