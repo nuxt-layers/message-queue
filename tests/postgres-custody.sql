@@ -32,7 +32,7 @@ BEGIN
   RAISE EXCEPTION 'Runtime direct PGMQ access allowed';
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
-END $;
+END $$;
 RESET ROLE;
 SET LOCAL ROLE nl_message_queue_migration;
 DO $$
