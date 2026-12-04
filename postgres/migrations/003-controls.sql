@@ -92,6 +92,16 @@ BEGIN
  ELSIF p_kind='administration' THEN
   SELECT jsonb_build_array(jsonb_build_object('targetId','dispatch','paused',coalesce(p.paused,false),'revision',coalesce(p.revision,0),'providerEvidence','not-observed')) INTO items
   FROM (SELECT 1) x LEFT JOIN message_queue.dispatch_policy p ON p.tenant_id=p_tenant;
+ ELSIF p_kind='overview' THEN
+  -- One statement snapshot: no count derived from a paginated history page.
+  SELECT jsonb_build_array(jsonb_build_object(
+   'custodyCount',(SELECT count(*)::text FROM message_queue.custody WHERE tenant_id=p_tenant),
+   'activeSubscriptions',(SELECT count(*)::text FROM message_queue.subscription WHERE tenant_id=p_tenant AND active),
+   'pendingAudit',(SELECT count(*)::text FROM message_queue.control_event WHERE tenant_id=p_tenant AND audit_state<>'accepted'),
+   'deliveryCounts',(SELECT coalesce(jsonb_object_agg(state,n),'{}'::jsonb) FROM (SELECT state,count(*)::text AS n FROM message_queue.delivery WHERE tenant_id=p_tenant GROUP BY state) counts),
+   'dispatchPaused',coalesce((SELECT paused FROM message_queue.dispatch_policy WHERE tenant_id=p_tenant),false),
+   'providerEvidence','not-observed'
+  )) INTO items;
  ELSIF p_kind='health' THEN
   SELECT coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) INTO items FROM (SELECT state,count(*)::text AS count FROM message_queue.delivery WHERE tenant_id=p_tenant GROUP BY state ORDER BY state) x;
  ELSE RETURN NULL;
