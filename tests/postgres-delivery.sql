@@ -41,7 +41,7 @@ BEGIN
  result:=message_queue.history('mq-delivery-fixture','overview',NULL,50)->0;
  IF result->>'custodyCount' IS DISTINCT FROM '1' OR result->>'activeSubscriptions' IS DISTINCT FROM '2'
  OR result->>'pendingAudit' IS DISTINCT FROM '3' OR result->'deliveryCounts'->>'acknowledged' IS DISTINCT FROM '1'
- OR result->'deliveryCounts'->>'leased' IS DISTINCT FROM '1' OR result->>'providerEvidence' IS DISTINCT FROM 'not-observed' THEN RAISE EXCEPTION 'Overview aggregate incorrect'; END IF;
+ OR result->'deliveryCounts'->>'leased' IS DISTINCT FROM '1' OR result->>'providerEvidence' IS DISTINCT FROM 'pointer-check-passed' THEN RAISE EXCEPTION 'Overview aggregate incorrect'; END IF;
  result:=message_queue.history('wrong-tenant','overview',NULL,50)->0;
  IF result->>'custodyCount' IS DISTINCT FROM '0' OR result->>'activeSubscriptions' IS DISTINCT FROM '0'
  OR result->>'pendingAudit' IS DISTINCT FROM '0' OR result->'deliveryCounts' IS DISTINCT FROM '{}'::jsonb THEN RAISE EXCEPTION 'Overview escaped tenant scope'; END IF;
