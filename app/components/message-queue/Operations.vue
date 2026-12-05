@@ -22,10 +22,17 @@ const inspectionId = useId()
 const recordKeys:Partial<Record<Kind,string>>={subscriptions:'subscriptionId',deliveries:'deliveryId',attempts:'attemptId',custody:'transportId',controls:'controlId'}
 const recordKey=(item:Item)=>String(item[recordKeys[kind.value]??'']??'')
 const detailId=(item:Item)=>inspectionId+'-record-'+encodeURIComponent(recordKey(item))
-function toggleRecord(item:Item){const id=recordKey(item);expanded.value=expanded.value===id?null:id}
+function toggleRecord(item:Item){
+ const id=recordKey(item)
+ // Inspection remains available even during a submitted or uncertain command.
+ // A different focus discards only an unsubmitted review, never an in-flight request.
+ if(!busy.value&&!uncertain.value&&(selection.value||subscriptionEditor.value))clearReview()
+ expanded.value=expanded.value===id?null:id
+}
+function rowActionDisabled(item:Item){return busy.value||uncertain.value||(expanded.value!==null&&expanded.value!==recordKey(item))}
 const search = ref('')
 const stateFilter = ref('')
-watch([search,stateFilter],()=>{expanded.value=null})
+watch([search,stateFilter],()=>{expanded.value=null;if(!busy.value&&!uncertain.value)clearReview()})
 const commandNotice = ref('')
 const uncertain = ref(false)
 const pageCursor = ref<string|null>(null)
@@ -49,7 +56,7 @@ const keys = computed(()=>columns[kind.value])
 const field = (v:unknown) => v===null||v===undefined?'—':typeof v==='string'||typeof v==='number'||typeof v==='boolean'?String(v):'—'
 async function load(cursor:string|null=null) {
  if(busy.value)return
- expanded.value=null;busy.value=true;status.value='Loading';rows.value=[];next.value=null;observed.value='';evidence.value='';available.value=false
+ expanded.value=null;if(!uncertain.value)clearReview();busy.value=true;status.value='Loading';rows.value=[];next.value=null;observed.value='';evidence.value='';available.value=false
  try {
   const r=await props.load(kind.value,cursor)
   if(r.state!=='available'){status.value=r.state==='refused'?'Access denied':'Transport information unavailable';return}
@@ -64,8 +71,11 @@ function previousPage(){if(!previous.value.length)return;void load(previous.valu
 onMounted(()=>{void load()})
 function rememberFocus(){if(document.activeElement instanceof HTMLElement)returnFocus.value=document.activeElement}
 function prepare(id:string){rememberFocus();subscriptionEditor.value=false;controlRequest.value=null;selection.value=id;reason.value='';confirmed.value=false;uncertain.value=false;requestId.value=globalThis.crypto.randomUUID();void nextTick(()=>confirmationPanel.value?.focus())}
-function cancel(){selection.value='';subscriptionEditor.value=false;controlRequest.value=null;void nextTick(()=>returnFocus.value?.focus())}
+function clearReview(){selection.value='';subscriptionEditor.value=false;controlRequest.value=null;reason.value='';confirmed.value=false;requestId.value=''}
+function cancel(){clearReview();void nextTick(()=>returnFocus.value?.focus())}
 function editSubscription(item?:Item){
+ if(item?rowActionDisabled(item):busy.value||uncertain.value)return
+ expanded.value=item?recordKey(item):null
  rememberFocus();selection.value='';subscriptionEditor.value=true;void nextTick(()=>editorPanel.value?.focus())
  draft.value=item?{subscriptionId:field(item.subscriptionId),consumerId:field(item.consumerId),producerId:field(item.producerId),eventType:field(item.eventType),schemaVersion:Number(item.schemaVersion),classification:field(item.classification),expectedRevision:Number(item.revision)}:{subscriptionId:'',consumerId:'',producerId:'',eventType:'',schemaVersion:1,classification:'',expectedRevision:0}
 }
@@ -75,10 +85,13 @@ function reviewSubscription(){
  prepare(subscriptionId);controlLabel.value='subscription registration or change';controlRequest.value={action:'subscription-put',targetId:subscriptionId,...details};subscriptionEditor.value=false
 }
 function prepareControl(item:Item){
+ if(rowActionDisabled(item))return
+ if(kind.value!=='administration')expanded.value=recordKey(item)
  const action=kind.value==='administration'?(item.paused?'dispatch-resume':'dispatch-pause'):'subscription-revoke'
  const targetId=kind.value==='administration'?'dispatch':field(item.subscriptionId)
  prepare(targetId);controlLabel.value=action;controlRequest.value={action,targetId,expectedRevision:item.revision}
 }
+function prepareReplay(item:Item){if(rowActionDisabled(item))return;expanded.value=recordKey(item);prepare(field(item.deliveryId))}
 async function replay(){
  if(!available.value||(controlRequest.value?!props.control:!props.replay)||!confirmed.value||!selection.value||!reason.value.trim()||busy.value)return
  busy.value=true
@@ -152,7 +165,7 @@ const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/tota
      <span v-else-if="identifier(key,item[key])" class="mq-id" :title="field(item[key])">{{ brief(item[key]) }}</span>
      <span v-else-if="key==='action'">{{ displayState(item[key]) }}</span>
      <span v-else>{{ field(item[key]) }}</span>
-    </td><td v-if="actionColumn"><div class="mq-actions"><button v-if="kind==='deliveries'&&item.state==='quarantined'" type="button" :disabled="busy||uncertain" @click="prepare(field(item.deliveryId))">Review replay</button><template v-if="kind==='subscriptions'"><button type="button" :disabled="busy||uncertain" @click="editSubscription(item)">Review change</button><button v-if="item.active" type="button" :disabled="busy||uncertain" @click="prepareControl(item)">Review revocation</button></template></div></td>
+    </td><td v-if="actionColumn"><div class="mq-actions"><button v-if="kind==='deliveries'&&item.state==='quarantined'" type="button" :disabled="rowActionDisabled(item)" @click="prepareReplay(item)">Review replay</button><template v-if="kind==='subscriptions'"><button type="button" :disabled="rowActionDisabled(item)" @click="editSubscription(item)">Review change</button><button v-if="item.active" type="button" :disabled="rowActionDisabled(item)" @click="prepareControl(item)">Review revocation</button></template></div></td>
     </tr><tr v-show="expanded===recordKey(item)" :id="detailId(item)" class="mq-detail-row"><td :colspan="keys.length+1+(actionColumn?1:0)"><div v-if="expanded===recordKey(item)" class="mq-detail-content"><RecordDetails :kind="kind" :item="item" :labels="labels"/></div></td></tr>
     </template></tbody></table>
    </div>
@@ -189,5 +202,8 @@ const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/tota
 .mq-scroll{overflow:auto;max-width:100%;padding:2px;container-type:inline-size}.mq-panel table{border-collapse:collapse;width:100%;text-align:left;font-size:.875rem}.mq-panel caption{text-align:left;padding:.75rem 1rem;font-weight:600}.mq-panel th,.mq-panel td{border-bottom:1px solid var(--api-edge-base-default,GrayText);padding:.7rem .85rem;vertical-align:top}.mq-panel th{white-space:nowrap;font-weight:600;background:var(--api-fill-floor-default,Canvas);color:var(--api-pen-floor-default,CanvasText)}.mq-panel td{min-width:5rem;max-width:22rem;overflow-wrap:anywhere}.mq-panel td:has(.mq-tag),.mq-panel td:has(.mq-id){white-space:nowrap}.mq-panel td:has(time){min-width:11rem}.mq-id{font-family:ui-monospace,monospace;font-size:.8rem}.mq-pagination{padding:1rem}.mq-empty,.mq-notice{padding:1rem;overflow-wrap:anywhere}.mq-notice{border-left:3px solid var(--api-edge-base-default,GrayText)}
 @media(max-width:600px){.mq-panel{gap:1rem}.mq-panel h1{font-size:1.5rem}.mq-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.mq-nav button{justify-content:flex-start;text-align:left}.mq-panel .mq-observation{align-items:flex-start;flex-direction:column}.mq-distribution{grid-template-columns:minmax(6.5rem,1fr) 1fr 2.5rem}}
 .mq-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.mq-panel th.mq-expand-cell,.mq-panel td.mq-expand-cell{width:3rem;min-width:3rem;max-width:3rem;padding:.25rem .4rem;vertical-align:middle}.mq-panel button.mq-disclosure{width:2rem;height:2rem;min-height:2rem;padding:.25rem;border-color:transparent;background:transparent;color:inherit}.mq-panel button.mq-disclosure:hover,.mq-panel button.mq-disclosure[aria-expanded=true]{background:var(--api-fill-base-selected,Canvas);border-color:var(--api-edge-base-default,GrayText)}.mq-expanded>td{background:var(--api-fill-floor-default,Canvas)}.mq-panel tr.mq-detail-row>td{padding:.75rem 1rem;max-width:none;white-space:normal;background:var(--api-fill-floor-default,Canvas)}.mq-detail-content{max-width:calc(100cqi - 2rem);min-width:0}
+.mq-panel th.mq-expand-cell,.mq-panel td.mq-expand-cell{width:3rem;min-width:3rem;max-width:3rem;padding:.25rem .4rem;vertical-align:middle}.mq-panel button.mq-disclosure{width:2rem;height:2rem;min-height:2rem;padding:.25rem;border-color:transparent;background:transparent;color:inherit}.mq-panel button.mq-disclosure:hover,.mq-panel button.mq-disclosure[aria-expanded=true]{background:var(--api-fill-base-selected,Canvas);border-color:var(--api-edge-base-default,GrayText)}.mq-panel tbody tr:not(.mq-detail-row):not(.mq-expanded):hover>td{background:var(--api-fill-base-hover,Canvas);color:var(--api-pen-base-hover,CanvasText)}
+.mq-panel tr.mq-expanded>td,.mq-panel tr.mq-detail-row>td{background:var(--api-fill-primary-default,Canvas);color:var(--api-pen-primary-default,CanvasText)}
+.mq-panel tr.mq-expanded>td:first-child,.mq-panel tr.mq-detail-row>td{box-shadow:inset 3px 0 0 var(--api-edge-primary-selected,Highlight)}
+.mq-panel tr.mq-expanded>td{border-bottom-color:var(--api-edge-primary-default,GrayText)}.mq-panel tr.mq-detail-row>td{padding:.75rem 1rem;max-width:none;white-space:normal}.mq-detail-content{max-width:calc(100cqi - 2rem);min-width:0}
 </style>
