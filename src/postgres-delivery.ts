@@ -1,3 +1,4 @@
+import type {InterrogationPort} from './interrogation.ts';
 import type {RuntimeSql} from './postgres.ts';
 import type {Envelope,QualifiedTime} from './index.ts';
 import type {Control,ControlResult,DeliveryPort,Disposition,HistoryKind,Lease,Outcome} from './service.ts';
@@ -43,6 +44,21 @@ export function postgresDelivery(sql:RuntimeSql):DeliveryPort {
    if(v===null)return null;
    if(!Array.isArray(v)||!v.every(record))throw new Error('Invalid history page');
    return v;
+  }
+ };
+}
+
+export function postgresInterrogation(sql:RuntimeSql):InterrogationPort {
+ return {
+  async query(tenantId,kind,cursor,limit,search,state){
+   const r=await sql.query('SELECT message_queue.query_history($1,$2,$3,$4,$5,$6) AS receipt',[tenantId,kind,cursor,limit,search,state]);
+   const v=r.rows.length===1?r.rows[0]?.receipt:null;
+   return Array.isArray(v)&&v.every(record)?v:null;
+  },
+  async recordExport(evidence,time){
+   const r=await sql.query('SELECT message_queue.record_export($1::jsonb,$2::jsonb) AS receipt',[JSON.stringify(evidence),JSON.stringify(time)]);
+   const v=r.rows.length===1?r.rows[0]?.receipt:null;
+   return record(v)&&typeof v.controlId==='string'&&v.auditState==='pending'?{controlId:v.controlId,auditState:'pending'}:null;
   }
  };
 }

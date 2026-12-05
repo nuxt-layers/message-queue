@@ -28,7 +28,7 @@ DO $$ BEGIN
 END $$;
 SELECT message_queue.history('mq-empty-fixture','deliveries',NULL,10);
 '@
-foreach ($fixture in @('postgres-custody.sql','postgres-delivery.sql')) {
+foreach ($fixture in @('postgres-custody.sql','postgres-delivery.sql','postgres-policy.sql')) {
     Get-Content -Raw (Join-Path $root "tests/$fixture") | docker exec -i $id psql -X -U nuxt_bootstrap -d nuxt_layers -v ON_ERROR_STOP=1
 }
 Write-Host 'PASS: local Message Queue migration, runtime identity and rollback-only PostgreSQL fixtures'

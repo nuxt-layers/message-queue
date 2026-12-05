@@ -16,3 +16,21 @@ test('no qualified time fails closed',async()=>assert.equal((await make({lease:a
 test('history enforces scope',async()=>assert.equal((await make({history:async()=>assert.fail()},{history:async()=>false}).history({},'other','deliveries')).state,'refused'));
 test('history bounded and qualified',async()=>{const r=await make().history({},'t','deliveries',null,1);assert.equal(r.state,'available');assert.equal(r.nextCursor,'d');assert.equal(r.observedAt,time)});
 test('privileged control requires authority',async()=>assert.equal((await make({control:async()=>assert.fail()},{control:async()=>false}).control({},{tenantId:'t',actorId:'op',requestId:'req',targetId:'d',reason:'recover',policyRevision:'1',action:'replay'})).state,'refused'));
+
+test('configuration and lifecycle require independent permissions and valid effective settings',async()=>{
+ const {messageQueueSettingBounds,messageQueuePolicyKeys,messageQueueConfigurationKey,messageQueuePolicyFromConfiguration}=await import('../src/policy.ts');
+ const values=Object.fromEntries(messageQueuePolicyKeys.map(k=>[messageQueueConfigurationKey(k),messageQueueSettingBounds[k].default]));
+ const settings=messageQueuePolicyFromConfiguration(values);
+ assert.ok(settings);assert.equal(settings.retentionDays,0);assert.ok(Object.keys(values).every(k=>/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/.test(k)));
+ assert.equal(messageQueuePolicyFromConfiguration({}),null);
+ assert.equal(messageQueuePolicyFromConfiguration({...values,'message-queue.max-attempts':6}),null);
+ assert.equal(messageQueuePolicyFromConfiguration({...values,'message-queue.retry-base-seconds':60,'message-queue.retry-max-seconds':1}),null);
+ const base={tenantId:'t',actorId:'op',requestId:'req',reason:'approved',policyRevision:'1',expectedRevision:0};
+ const config={...base,action:'configuration-apply',targetId:'configuration',configurationRevision:'verified-source',settings};
+ const lifecycle={...base,action:'payload-retire',targetId:'00000000-0000-0000-0000-000000000001'};
+ for(const request of [config,lifecycle])assert.equal((await make({control:async()=>assert.fail()}).control({},request)).state,'refused');
+ assert.equal((await make({control:async()=>assert.fail()},{configure:async()=>true}).control({}, {...config,settings:{...settings,maxAttempts:6}})).state,'refused');
+ assert.equal((await make({}, {configure:async()=>true}).control({},config)).state,'committed');
+ assert.equal((await make({}, {lifecycle:async()=>true}).control({},lifecycle)).state,'committed');
+ assert.equal((await make({control:async()=>assert.fail()}, {lifecycle:async()=>true,control:async()=>false}).control({},lifecycle)).state,'refused');
+});
