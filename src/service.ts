@@ -1,4 +1,5 @@
 import type {ClockPort,Envelope,QualifiedTime} from './index.ts';
+import type {NativeExportRequest,ExportPermit} from './interrogation.ts';
 export type Lease = Readonly<{deliveryId:string;attemptId:string;tenantId:string;consumerId:string;subscriptionId:string;subscriptionRevision:number;transportId:string;leaseUntil:string}>;
 export type Outcome = 'acknowledged'|'retry'|'unknown'|'quarantined';
 export type Disposition = {state:'committed';outcome:Outcome}|{state:'refused'|'unknown'};
@@ -19,6 +20,8 @@ export interface DeliveryPort {
 export interface Authority<Context> {
  dispatch(context:Context,lease:Lease):Promise<boolean>;
  history(context:Context,tenantId:string,kind:HistoryKind):Promise<boolean>;
+ /** Independent export policy, including actor, classification, purpose and durable Audit eligibility. Missing permit denies export. */
+ exportHistory?(context:Context,tenantId:string,request:NativeExportRequest):Promise<ExportPermit|null>;
  /** Must verify actor, tenant, recent assurance, target, policy, approval and durable Audit recovery eligibility. */
  control(context:Context,request:Control):Promise<boolean>;
 }
