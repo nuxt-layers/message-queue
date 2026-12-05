@@ -26,13 +26,17 @@
   },
   "peerDependencies": {
     "nuxt": "^4.6.0",
-    "vue": "^3.5.0"
+    "vue": "^3.5.0",
+    "@nuxt-layers/ui": "0.1.0"
   },
   "peerDependenciesMeta": {
     "nuxt": {
       "optional": true
     },
     "vue": {
+      "optional": true
+    },
+    "@nuxt-layers/ui": {
       "optional": true
     }
   }
