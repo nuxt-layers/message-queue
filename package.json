@@ -1,0 +1,39 @@
+{
+  "name": "@nuxt-layers/message-queue",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=26",
+    "pnpm": ">=12.25.1"
+  },
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3"
+  },
+  "exports": {
+    ".": "./nuxt.config.ts",
+    "./core": "./src/index.ts",
+    "./server": "./src/runtime.ts",
+    "./operator": "./app/components/message-queue/Operations.vue",
+    "./outbox": "./src/outbox.ts",
+    "./audit": "./src/audit-outbox.ts"
+  },
+  "peerDependencies": {
+    "nuxt": "^4.6.0",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "nuxt": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  }
+}

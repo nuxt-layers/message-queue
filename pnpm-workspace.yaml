@@ -1,0 +1,3 @@
+# Match the canonical application template's approved build script policy.
+allowBuilds:
+  esbuild: true

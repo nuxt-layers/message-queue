@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createMessageQueue} from '../src/service.ts';
+const time={instant:'2026-12-03T09:00:00Z',evidenceId:'clock',quality:'qualified'};
+const lease={deliveryId:'d',attemptId:'a',tenantId:'t',consumerId:'logging',subscriptionId:'s',subscriptionRevision:1,transportId:'m',leaseUntil:'2026-12-03T09:00:30Z'};
+const envelope={tenantId:'t',producerId:'p',eventId:'e'};
+const defaults={lease:async()=>lease,disclose:async()=>envelope,finish:async(_l,outcome)=>({state:'committed',outcome}),history:async()=>[{deliveryId:'d'}],control:async()=>({state:'committed',controlId:'c',auditState:'pending'})};
+const auth={dispatch:async()=>true,history:async()=>true,control:async()=>true};
+const make=(port={},authority={},receive=async()=> 'acknowledged',clock={now:async()=>time})=>createMessageQueue({...defaults,...port},clock,{...auth,...authority},{resolve:async()=>({receive})});
+test('consumer intake produces independent committed acknowledgement',async()=>assert.deepEqual(await make().dispatchOne({}),{state:'committed',outcome:'acknowledged'}));
+test('denied dispatch cannot disclose',async()=>assert.equal((await make({disclose:async()=>assert.fail()},{dispatch:async()=>false}).dispatchOne({})).state,'held'));
+test('cross-tenant envelope never reaches consumer',async()=>assert.equal((await make({disclose:async()=>({...envelope,tenantId:'other'})},{},async()=>assert.fail()).dispatchOne({})).state,'held'));
+test('consumer exception records unknown rather than acknowledgement',async()=>assert.deepEqual(await make({}, {}, async()=>{throw Error()}).dispatchOne({}),{state:'committed',outcome:'unknown'}));
+test('authority withdrawn before acknowledgement',async()=>{let n=0;assert.equal((await make({finish:async()=>assert.fail()},{dispatch:async()=>++n<3}).dispatchOne({})).state,'unknown')});
+test('no qualified time fails closed',async()=>assert.equal((await make({lease:async()=>assert.fail()},{},undefined,{now:async()=>null}).dispatchOne({})).state,'unavailable'));
+test('history enforces scope',async()=>assert.equal((await make({history:async()=>assert.fail()},{history:async()=>false}).history({},'other','deliveries')).state,'refused'));
+test('history bounded and qualified',async()=>{const r=await make().history({},'t','deliveries',null,1);assert.equal(r.state,'available');assert.equal(r.nextCursor,'d');assert.equal(r.observedAt,time)});
+test('privileged control requires authority',async()=>assert.equal((await make({control:async()=>assert.fail()},{control:async()=>false}).control({},{tenantId:'t',actorId:'op',requestId:'req',targetId:'d',reason:'recover',policyRevision:'1',action:'replay'})).state,'refused'));
