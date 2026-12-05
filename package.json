@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "@nuxt-layers/ui": "github:nuxt-layers/ui#2b6bdb6f769c70a561efc74c09a9f9103105f69a"
   },
   "exports": {
     ".": "./nuxt.config.ts",
