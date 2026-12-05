@@ -51,7 +51,7 @@ function serialize(kind:QueryKind,format:'csv'|'json',metadata:Record<string,unk
  if(format==='json')return JSON.stringify({metadata,items:rows},null,2)+'\n'
  const fields=columns[kind],meta=Object.keys(metadata)
  // A distinct metadata row preserves context even for zero matching records.
- return [['recordType',...meta,...fields].map(csvCell).join(','),['metadata',...meta.map(k=>metadata[k]),...fields.map(()=>null)].map(csvCell).join(','),...rows.map(row=>['record',...meta.map(()=>null),...fields.map(k=>row[k])].map(csvCell).join(','))].join('\r\n')+'\r\n'
+ return [['recordType',...meta.map(k=>'meta.'+k),...fields].map(csvCell).join(','),['metadata',...meta.map(k=>metadata[k]),...fields.map(()=>null)].map(csvCell).join(','),...rows.map(row=>['record',...meta.map(()=>null),...fields.map(k=>row[k])].map(csvCell).join(','))].join('\r\n')+'\r\n'
 }
 export function createInterrogation<Context>(port:InterrogationPort,clock:ClockPort,authority:Authority<Context>){
  async function now(){const t=await clock.now();return qualified(t)?t:null}
