@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, nextTick, useId, watch } from 'vue'
 import RecordDetails from './RecordDetails.vue'
+import type {QueryFilter,NativeExportRequest,ExportResult} from '../../../src/interrogation.ts'
 type Kind = 'overview' | 'subscriptions' | 'deliveries' | 'attempts' | 'custody' | 'controls' | 'administration'
 type Item = Record<string, unknown>
+type PageResult={state:string;items?:readonly Item[];observedAt?:{instant:string;evidenceId?:string};nextCursor?:string|null}
 const props = defineProps<{
- load: (kind: Kind, cursor: string | null) => Promise<{state:string; items?:readonly Item[]; observedAt?:{instant:string;evidenceId?:string}; nextCursor?:string|null}>
+ load: (kind: Kind, cursor: string | null) => Promise<PageResult>
+ query?: (kind:Kind,cursor:string|null,filter:QueryFilter)=>Promise<PageResult>
+ exportData?: (request:NativeExportRequest)=>Promise<ExportResult>
  replay?: (deliveryId:string, reason:string, requestId:string) => Promise<{state:string; auditState?:string}>
  control?: (request:Record<string,unknown>) => Promise<{state:string; auditState?:string}>
  locale?: string
@@ -32,6 +36,33 @@ function toggleRecord(item:Item){
 function rowActionDisabled(item:Item){return busy.value||uncertain.value||(expanded.value!==null&&expanded.value!==recordKey(item))}
 const search = ref('')
 const stateFilter = ref('')
+const appliedFilter = ref<QueryFilter>({search:'',state:''})
+const filterDirty = computed(()=>!!props.query&&(search.value.trim()!==appliedFilter.value.search||stateFilter.value!==appliedFilter.value.state))
+const exportOpen = ref(false)
+const exportFormat = ref<'csv'|'json'>('csv')
+const exportScope = ref<'page'|'matching'|'all'>('matching')
+const exportNotice = ref('')
+const exportTrigger = ref<HTMLButtonElement|null>(null)
+const exportPanel = ref<HTMLElement|null>(null)
+const aggregateView = computed(()=>kind.value==='overview'||kind.value==='administration')
+function openExport(){exportScope.value=aggregateView.value||!props.query?'all':'matching';exportNotice.value='';exportOpen.value=!exportOpen.value;if(exportOpen.value)void nextTick(()=>exportPanel.value?.focus())}
+function closeExport(){exportOpen.value=false;void nextTick(()=>exportTrigger.value?.focus())}
+async function requestExport(){
+ if(!props.exportData||busy.value||uncertain.value||!available.value||filterDirty.value)return
+ const scope=aggregateView.value?'all':exportScope.value
+ if(!props.query&&scope!=='all')return
+ const request:NativeExportRequest={kind:kind.value,format:exportFormat.value,scope,filter:scope==='all'?{}:appliedFilter.value,...(scope==='page'?{cursor:pageCursor.value}:{})}
+ busy.value=true;exportNotice.value='Preparing authorised export…'
+ try{
+  const result=await props.exportData(request)
+  if(result.state!=='available'){exportNotice.value=result.state==='too-large'?'Export exceeds the 1,000-record or 2 MiB limit. Narrow the filters and try again.':result.state==='refused'?'Export not authorised.':'Export unavailable; no file released.';return}
+  const url=URL.createObjectURL(new Blob([result.content],{type:result.mediaType}))
+  const link=document.createElement('a');link.href=url;link.download=result.filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
+  exportNotice.value='Export prepared: '+result.rowCount+' records. Release evidence '+result.controlId+'; Audit pending.'
+  closeExport()
+ }catch{exportNotice.value='Export unavailable; no confirmed file release.'}finally{busy.value=false}
+}
+function applyFilters(){if(busy.value||uncertain.value||!props.query)return;appliedFilter.value={search:search.value.trim(),state:stateFilter.value};previous.value=[];void load()}
 watch([search,stateFilter],()=>{expanded.value=null;if(!busy.value&&!uncertain.value)clearReview()})
 const commandNotice = ref('')
 const uncertain = ref(false)
@@ -58,14 +89,14 @@ async function load(cursor:string|null=null) {
  if(busy.value)return
  expanded.value=null;if(!uncertain.value)clearReview();busy.value=true;status.value='Loading';rows.value=[];next.value=null;observed.value='';evidence.value='';available.value=false
  try {
-  const r=await props.load(kind.value,cursor)
+  const r=props.query?await props.query(kind.value,cursor,appliedFilter.value):await props.load(kind.value,cursor)
   if(r.state!=='available'){status.value=r.state==='refused'?'Access denied':'Transport information unavailable';return}
   rows.value=r.items??[];next.value=r.nextCursor??null;observed.value=r.observedAt?.instant??'';evidence.value=r.observedAt?.evidenceId??'';available.value=true;pageCursor.value=cursor
   status.value=rows.value.length?'Page loaded':'No records in this scope'
  }catch{status.value='Transport information unavailable'}finally{busy.value=false}
 }
-function choose(k:Kind){if(busy.value||uncertain.value)return;kind.value=k;selection.value='';controlRequest.value=null;subscriptionEditor.value=false;reason.value='';confirmed.value=false;search.value='';stateFilter.value='';commandNotice.value='';previous.value=[];void load()}
-function refresh(){previous.value=[];void load()}
+function choose(k:Kind){if(busy.value||uncertain.value)return;kind.value=k;selection.value='';controlRequest.value=null;subscriptionEditor.value=false;reason.value='';confirmed.value=false;search.value='';stateFilter.value='';appliedFilter.value={search:'',state:''};exportOpen.value=false;exportNotice.value='';commandNotice.value='';previous.value=[];void load()}
+function refresh(){if(filterDirty.value){applyFilters();return}previous.value=[];void load()}
 function nextPage(){if(!next.value)return;previous.value.push(pageCursor.value);void load(next.value)}
 function previousPage(){if(!previous.value.length)return;void load(previous.value.pop()??null)}
 onMounted(()=>{void load()})
@@ -118,7 +149,7 @@ const tone=(v:unknown)=>['acknowledged','accepted','active','enabled'].includes(
 const timestamp=(v:unknown)=>{if(typeof v!=='string'||!Number.isFinite(Date.parse(v)))return '—';try{return props.formatInstant?props.formatInstant(v):new Intl.DateTimeFormat(props.locale??'en-GB',{dateStyle:'medium',timeStyle:'medium',timeZone:props.timeZone??'UTC'}).format(new Date(v))+' '+(props.timeZone??'UTC')}catch{return v}}
 const identifier=(key:string,v:unknown)=>['deliveryId','eventId','transportId','attemptId','controlId','correlationId'].includes(key)&&typeof v==='string'&&v.length>20
 const brief=(v:unknown)=>{const value=field(v);return value.length>20?value.slice(0,8)+'…'+value.slice(-6):value}
-const visibleRows=computed(()=>{const term=search.value.trim().toLocaleLowerCase();let list=rows.value.filter(item=>(!term||Object.values(item).some(v=>field(v).toLocaleLowerCase().includes(term)))&&(!stateFilter.value||item.state===stateFilter.value));if(kind.value==='attempts')list=[...list].sort((a,b)=>Date.parse(field(b.startedAt))-Date.parse(field(a.startedAt)));return list})
+const visibleRows=computed(()=>{const term=search.value.trim().toLocaleLowerCase();let list=props.query?rows.value:rows.value.filter(item=>(!term||Object.values(item).some(v=>field(v).toLocaleLowerCase().includes(term)))&&(!stateFilter.value||item.state===stateFilter.value));if(kind.value==='attempts')list=[...list].sort((a,b)=>Date.parse(field(b.startedAt))-Date.parse(field(a.startedAt)));return list})
 const selectedLabel=computed(()=>kinds.find(k=>k.id===kind.value)?.label??'')
 const actionColumn=computed(()=>available.value&&((kind.value==='deliveries'&&!!props.replay)||(kind.value==='subscriptions'&&!!props.control)))
 const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/total.value*100):0
@@ -134,8 +165,21 @@ const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/tota
   </nav>
   <div class="mq-toolbar">
    <div><h2>{{ selectedLabel }}</h2><p class="mq-muted">{{ descriptions[kind] }}</p></div>
-   <button v-if="available&&kind==='subscriptions'&&props.control" class="mq-primary" type="button" :disabled="busy||uncertain" @click="editSubscription()">Register subscription</button>
+   <div class="mq-actions">
+    <button v-if="available&&props.exportData" ref="exportTrigger" type="button" :aria-expanded="exportOpen" :aria-controls="inspectionId+'-export'" :disabled="busy||uncertain||filterDirty" @click="openExport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5"/></svg> Export <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <button v-if="available&&kind==='subscriptions'&&props.control" class="mq-primary" type="button" :disabled="busy||uncertain" @click="editSubscription()">Register subscription</button>
+   </div>
   </div>
+  <form v-show="exportOpen" :id="inspectionId+'-export'" ref="exportPanel" tabindex="-1" class="mq-surface mq-section mq-export" aria-label="Native data export" @submit.prevent="requestExport">
+   <div><h3>Export authorised data</h3><p class="mq-muted">A fresh, payload-free query. Up to 1,000 records and 2 MiB; release intent is recorded before download.</p></div>
+   <div class="mq-export-fields">
+    <label>Export format<select v-model="exportFormat" :disabled="busy"><option value="csv">CSV — spreadsheet</option><option value="json">JSON — structured data</option></select></label>
+    <label v-if="!aggregateView">Export scope<select v-model="exportScope" :disabled="busy"><option v-if="props.query" value="page">Current page (fresh query)</option><option v-if="props.query" value="matching">All matching records</option><option value="all">All authorised records (ignore filters)</option></select></label>
+   </div>
+   <p class="mq-muted">Export reflects its own observation time, not a frozen copy of this screen. CSV includes a metadata row and formula-injection protection.</p>
+   <div class="mq-actions"><button class="mq-primary" type="submit" :disabled="busy||uncertain||filterDirty">Download export</button><button type="button" :disabled="busy" @click="closeExport">Cancel export</button></div>
+  </form>
+  <p v-if="exportNotice" role="status" class="mq-notice">{{ exportNotice }}</p>
   <div class="mq-observation"><p role="status" aria-live="polite">{{ status }}</p><p v-if="observed" class="mq-muted">Qualified observation: <time :datetime="observed" :title="evidence">{{ timestamp(observed) }}</time></p></div>
   <p v-if="commandNotice" class="mq-notice" role="status">{{ commandNotice }}</p>
   <div v-if="available&&kind==='overview'&&summary" class="mq-overview">
@@ -154,7 +198,7 @@ const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/tota
    <article class="mq-surface mq-section"><h3>Provider assurance</h3><span class="mq-tag" data-tone="warning">{{ displayState(rows[0].providerEvidence) }}</span><p class="mq-muted">Provider health has not been independently observed by this query. Do not infer availability from the dispatch policy.</p></article>
   </section>
   <section v-else-if="available&&kind!=='overview'&&kind!=='administration'" class="mq-surface mq-records">
-   <div class="mq-filters"><label>Search this page<input v-model="search" type="search" placeholder="Identifier, consumer, event…" /></label><label v-if="kind==='deliveries'">Delivery state<select v-model="stateFilter"><option value="">All states</option><option v-for="state in statuses" :key="state" :value="state">{{ displayState(state) }}</option></select></label><p class="mq-muted">{{ visibleRows.length }} of {{ rows.length }} records on this page</p></div>
+   <form class="mq-filters" @submit.prevent="applyFilters"><label>{{ props.query?'Search authorised records':'Search this page' }}<input v-model="search" type="search" maxlength="256" :disabled="busy||uncertain" placeholder="Identifier, consumer, event…" /></label><label v-if="kind==='deliveries'">Delivery state<select v-model="stateFilter" :disabled="busy||uncertain"><option value="">All states</option><option v-for="state in statuses" :key="state" :value="state">{{ displayState(state) }}</option></select></label><button v-if="props.query" type="submit" :disabled="busy||uncertain||!filterDirty">Apply filters</button><p class="mq-muted">{{ props.query?visibleRows.length+' records on this page':visibleRows.length+' of '+rows.length+' records on this page' }}<span v-if="filterDirty"> · unapplied filters</span></p></form>
    <div v-if="visibleRows.length" class="mq-scroll" tabindex="0" role="region" aria-label="Transport records">
     <table><caption>{{ selectedLabel }} — authorised scope</caption><thead><tr><th scope="col" class="mq-expand-cell"><span class="mq-sr-only">Details</span></th><th v-for="key in keys" :key="key" scope="col">{{ labels[key]??key }}</th><th v-if="actionColumn" scope="col">Actions</th></tr></thead>
     <tbody><template v-for="item in visibleRows" :key="recordKey(item)">
@@ -170,7 +214,7 @@ const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/tota
     </template></tbody></table>
    </div>
    <p v-else class="mq-empty">{{ rows.length?'No matching records on this page.':'No records in this scope.' }}</p>
-   <footer class="mq-pagination"><button type="button" :disabled="busy||uncertain||!previous.length" @click="previousPage">Previous page</button><button type="button" :disabled="busy||uncertain||!next" @click="nextPage">Next page</button><span class="mq-muted">Page {{ previous.length+1 }} · filters apply to this page only</span></footer>
+   <footer class="mq-pagination"><button type="button" :disabled="busy||uncertain||filterDirty||!previous.length" @click="previousPage">Previous page</button><button type="button" :disabled="busy||uncertain||filterDirty||!next" @click="nextPage">Next page</button><span class="mq-muted">Page {{ previous.length+1 }} · {{ props.query?'filters apply across authorised history':'filters apply to this page only' }}</span></footer>
   </section>
   <p v-else-if="!available&&!busy" class="mq-surface mq-empty">No verified operational information is available. Refresh to try again.</p>
   <form v-if="subscriptionEditor&&available&&props.control" ref="editorPanel" tabindex="-1" class="mq-surface mq-section" @submit.prevent="reviewSubscription">
@@ -198,7 +242,7 @@ const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/tota
 .mq-overview,.mq-section{display:grid;gap:1rem;min-width:0}.mq-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem}.mq-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:1rem;align-items:start}.mq-surface{background:var(--api-fill-base-default,Canvas);color:var(--api-pen-base-default,CanvasText);border:1px solid var(--api-edge-base-default,GrayText);border-radius:.75rem;min-width:0}.mq-section,.mq-metric{padding:1.15rem}.mq-metric{display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem}.mq-metric strong{display:block;font-size:2rem;font-weight:650;font-variant-numeric:tabular-nums;margin-top:.4rem}.mq-metric svg{width:1.4rem;height:1.4rem}
 .mq-distribution{display:grid;grid-template-columns:minmax(6.5rem,1fr) 1.6fr 3rem;align-items:center;gap:.65rem;font-size:.875rem}.mq-distribution strong{text-align:right;font-variant-numeric:tabular-nums}.mq-track{height:.45rem;background:var(--api-fill-floor-default,Canvas);border-radius:1rem;overflow:hidden}.mq-bar{height:100%;background:var(--api-pen-muted-default,GrayText);border-radius:1rem}.mq-bar.mq-success{background:var(--api-pen-success-default,GrayText)}.mq-bar.mq-warning{background:var(--api-pen-warning-default,GrayText)}.mq-bar.mq-error{background:var(--api-pen-error-default,GrayText)}
 .mq-tag{display:inline-flex;align-items:center;gap:.35rem;border:1px solid var(--api-edge-base-default,GrayText);border-radius:1rem;padding:.2rem .55rem;font-size:.8rem;font-weight:500;white-space:nowrap}.mq-tag::before{content:'';width:.45rem;height:.45rem;border-radius:50%;background:currentColor}.mq-tag[data-tone=success]{background:var(--api-fill-success-default,Canvas);color:var(--api-pen-success-default,CanvasText);border-color:var(--api-edge-success-default,GrayText)}.mq-tag[data-tone=warning]{background:var(--api-fill-warning-default,Canvas);color:var(--api-pen-warning-default,CanvasText);border-color:var(--api-edge-warning-default,GrayText)}.mq-tag[data-tone=error]{background:var(--api-fill-error-default,Canvas);color:var(--api-pen-error-default,CanvasText);border-color:var(--api-edge-error-default,GrayText)}
-.mq-details{display:grid;gap:.65rem}.mq-details>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding-bottom:.5rem;border-bottom:1px solid var(--api-edge-base-default,GrayText)}.mq-details dd{overflow-wrap:anywhere;min-width:0}.mq-details dt{font-size:.875rem;font-weight:500}.mq-records{overflow:hidden}.mq-filters{display:flex;flex-wrap:wrap;align-items:end;gap:1rem;padding:1rem}.mq-filters label{flex:1;min-width:min(100%,12rem)}.mq-panel label:not(.mq-check){display:grid;gap:.35rem;font-weight:500;font-size:.875rem}.mq-panel input:not([type=checkbox]),.mq-panel select,.mq-panel textarea{width:100%;min-width:0;padding:.6rem .75rem;min-height:44px;border:1px solid var(--api-edge-input-default,GrayText);border-radius:.45rem;background:var(--api-fill-input-default,Canvas);color:var(--api-pen-input-default,CanvasText);font:inherit}.mq-panel textarea{min-height:6rem}.mq-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}.mq-check{display:flex;align-items:center;gap:.5rem;min-height:44px}.mq-check input{width:1.15rem;height:1.15rem}.mq-confirm{border-left-width:4px;border-left-color:var(--api-edge-warning-default,GrayText)}.mq-confirm .mq-id{overflow-wrap:anywhere}
+.mq-details{display:grid;gap:.65rem}.mq-details>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding-bottom:.5rem;border-bottom:1px solid var(--api-edge-base-default,GrayText)}.mq-details dd{overflow-wrap:anywhere;min-width:0}.mq-details dt{font-size:.875rem;font-weight:500}.mq-records{overflow:hidden}.mq-filters{display:flex;flex-wrap:wrap;align-items:end;gap:1rem;padding:1rem}.mq-filters label{flex:1;min-width:min(100%,12rem);max-width:30rem}.mq-export{max-width:48rem}.mq-export-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}.mq-panel label:not(.mq-check){display:grid;gap:.35rem;font-weight:500;font-size:.875rem}.mq-panel input:not([type=checkbox]),.mq-panel select,.mq-panel textarea{width:100%;min-width:0;padding:.6rem .75rem;min-height:44px;border:1px solid var(--api-edge-input-default,GrayText);border-radius:.45rem;background:var(--api-fill-input-default,Canvas);color:var(--api-pen-input-default,CanvasText);font:inherit}.mq-panel textarea{min-height:6rem}.mq-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}.mq-check{display:flex;align-items:center;gap:.5rem;min-height:44px}.mq-check input{width:1.15rem;height:1.15rem}.mq-confirm{border-left-width:4px;border-left-color:var(--api-edge-warning-default,GrayText)}.mq-confirm .mq-id{overflow-wrap:anywhere}
 .mq-scroll{overflow:auto;max-width:100%;padding:2px;container-type:inline-size}.mq-panel table{border-collapse:collapse;width:100%;text-align:left;font-size:.875rem}.mq-panel caption{text-align:left;padding:.75rem 1rem;font-weight:600}.mq-panel th,.mq-panel td{border-bottom:1px solid var(--api-edge-base-default,GrayText);padding:.7rem .85rem;vertical-align:top}.mq-panel th{white-space:nowrap;font-weight:600;background:var(--api-fill-floor-default,Canvas);color:var(--api-pen-floor-default,CanvasText)}.mq-panel td{min-width:5rem;max-width:22rem;overflow-wrap:anywhere}.mq-panel td:has(.mq-tag),.mq-panel td:has(.mq-id){white-space:nowrap}.mq-panel td:has(time){min-width:11rem}.mq-id{font-family:ui-monospace,monospace;font-size:.8rem}.mq-pagination{padding:1rem}.mq-empty,.mq-notice{padding:1rem;overflow-wrap:anywhere}.mq-notice{border-left:3px solid var(--api-edge-base-default,GrayText)}
 @media(max-width:600px){.mq-panel{gap:1rem}.mq-panel h1{font-size:1.5rem}.mq-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.mq-nav button{justify-content:flex-start;text-align:left}.mq-panel .mq-observation{align-items:flex-start;flex-direction:column}.mq-distribution{grid-template-columns:minmax(6.5rem,1fr) 1fr 2.5rem}}
 .mq-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
