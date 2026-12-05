@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "@nuxt-layers/ui": "github:nuxt-layers/ui#2b6bdb6f769c70a561efc74c09a9f9103105f69a"
   },
   "exports": {
     ".": "./nuxt.config.ts",
@@ -26,13 +27,17 @@
   },
   "peerDependencies": {
     "nuxt": "^4.6.0",
-    "vue": "^3.5.0"
+    "vue": "^3.5.0",
+    "@nuxt-layers/ui": "0.1.0"
   },
   "peerDependenciesMeta": {
     "nuxt": {
       "optional": true
     },
     "vue": {
+      "optional": true
+    },
+    "@nuxt-layers/ui": {
       "optional": true
     }
   }
