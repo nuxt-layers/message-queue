@@ -58,7 +58,7 @@ DO $$ BEGIN
  IF message_queue.history('mq-policy-fixture','overview',NULL,1)->0->>'providerEvidence' IS DISTINCT FROM 'degraded' THEN RAISE EXCEPTION 'Inconsistent pointer not reported'; END IF;
  IF message_queue.history('other-policy-tenant','overview',NULL,1)->0->>'providerEvidence' IS DISTINCT FROM 'pointer-check-passed' THEN RAISE EXCEPTION 'Provider observation disclosed other tenant'; END IF;
  UPDATE message_queue.delivery SET provider_message_id=NULL WHERE tenant_id='mq-policy-fixture';
-END $;
+END $$;
 RESET ROLE;
 ROLLBACK;
 \echo 'PASS: bounded effective policy, preservation, retirement and stable custody reconciliation'
