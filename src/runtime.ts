@@ -6,6 +6,7 @@ import {postgresDelivery,postgresInterrogation} from './postgres-delivery.ts';
 import {createMessageQueue,type Authority,type ConsumerResolver} from './service.ts';
 import {postgresAuditOutbox} from './audit-outbox.ts';
 export type * from './service.ts';
+export * from './policy.ts';
 export type * from './interrogation.ts';
 export type * from './index.ts';
 export type {RuntimeSql} from './postgres.ts';
