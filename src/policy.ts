@@ -14,7 +14,8 @@ export const messageQueueSettingBounds = {
 export type PolicyKey=keyof typeof messageQueueSettingBounds;
 export type MessageQueuePolicy=Readonly<Record<PolicyKey,number>>;
 export const messageQueuePolicyKeys=Object.keys(messageQueueSettingBounds) as PolicyKey[];
-export const messageQueueConfigurationKeys=messageQueuePolicyKeys.map(k=>'message-queue.'+k);
+export const messageQueueConfigurationKey=(k:PolicyKey)=>'message-queue.'+k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase());
+export const messageQueueConfigurationKeys=messageQueuePolicyKeys.map(messageQueueConfigurationKey);
 export function validMessageQueuePolicy(value:unknown):value is MessageQueuePolicy {
  if(typeof value!=='object'||value===null||Array.isArray(value))return false;
  const candidate=value as Record<string,unknown>;
@@ -24,6 +25,6 @@ export function validMessageQueuePolicy(value:unknown):value is MessageQueuePoli
 }
 /** Missing or invalid effective values fail closed. No fallback from an unavailable Configuration read. */
 export function messageQueuePolicyFromConfiguration(values:Readonly<Record<string,unknown>>):MessageQueuePolicy|null {
- const result=Object.fromEntries(messageQueuePolicyKeys.map(k=>[k,values['message-queue.'+k]]));
+ const result=Object.fromEntries(messageQueuePolicyKeys.map(k=>[k,values[messageQueueConfigurationKey(k)]]));
  return validMessageQueuePolicy(result)?Object.freeze(result):null;
 }
