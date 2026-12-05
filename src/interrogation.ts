@@ -1,5 +1,6 @@
 import type {ClockPort,QualifiedTime} from './index.ts'
 import type {Authority,HistoryKind,HistoryResult} from './service.ts'
+import {validMessageQueuePolicy} from './policy.ts'
 export type QueryKind=Exclude<HistoryKind,'health'>
 export type QueryFilter={search?:string;state?:string}
 export type NativeExportRequest={kind:QueryKind;format:'csv'|'json';scope:'page'|'matching'|'all';cursor?:string|null;filter?:QueryFilter}
@@ -12,11 +13,11 @@ export type ExportResult={state:'available';content:string;mediaType:string;file
 const columns={
  subscriptions:['subscriptionId','consumerId','producerId','eventType','schemaVersion','classification','revision','active'],
  deliveries:['deliveryId','transportId','eventId','producerId','correlationId','subscriptionId','consumerId','state','attempts','replayCount','acceptedAt','clockEvidence'],
- attempts:['attemptId','deliveryId','ordinal','startedAt','finishedAt','clockEvidence','finishEvidence','outcome'],
- custody:['transportId','producerId','eventId','eventType','correlationId','acceptedAt','clockEvidence'],
+ attempts:['attemptId','deliveryId','ordinal','startedAt','finishedAt','clockEvidence','finishEvidence','outcome','configurationRevision'],
+ custody:['transportId','producerId','eventId','eventType','correlationId','acceptedAt','clockEvidence','configurationRevision','lifecycleRevision','preserved','payloadRetiredAt','retirementClockEvidence'],
  controls:['controlId','action','targetId','policyRevision','occurredAt','clockEvidence','auditState'],
- administration:['targetId','paused','revision','providerEvidence'],
- overview:['custodyCount','activeSubscriptions','pendingAudit','deliveryCounts','dispatchPaused','providerEvidence'],
+ administration:['targetId','paused','revision','providerEvidence','configurationRevision','configurationSourceRevision'],
+ overview:['custodyCount','activeSubscriptions','pendingAudit','deliveryCounts','dispatchPaused','providerEvidence','configurationRevision','configurationSourceRevision','capacityLimits'],
 } as const
 const keys={subscriptions:'subscriptionId',deliveries:'deliveryId',attempts:'attemptId',custody:'transportId',controls:'controlId'} as const
 const aggregate=(kind:QueryKind)=>kind==='overview'||kind==='administration'
@@ -34,6 +35,7 @@ const qualified=(t:QualifiedTime|null):t is QualifiedTime=>!!t&&t.quality==='qua
 function project(kind:QueryKind,rows:readonly Record<string,unknown>[]){
  return rows.map(row=>Object.fromEntries(columns[kind].map(key=>{
   const value=row[key]
+  if(key==='capacityLimits')return [key,validMessageQueuePolicy(value)?value:null]
   if(key==='deliveryCounts'&&value&&typeof value==='object'&&!Array.isArray(value)){
    return [key,Object.fromEntries(Object.entries(value).filter(([k,v])=>['pending','leased','acknowledged','retry-wait','quarantined','unknown','revoked'].includes(k)&&typeof v==='string'&&/^\d+$/.test(v)))]
   }
