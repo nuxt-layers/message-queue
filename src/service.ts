@@ -1,12 +1,15 @@
 import type {ClockPort,Envelope,QualifiedTime} from './index.ts';
 import type {NativeExportRequest,ExportPermit} from './interrogation.ts';
+import {validMessageQueuePolicy,type MessageQueuePolicy} from './policy.ts';
 export type Lease = Readonly<{deliveryId:string;attemptId:string;tenantId:string;consumerId:string;subscriptionId:string;subscriptionRevision:number;transportId:string;leaseUntil:string}>;
 export type Outcome = 'acknowledged'|'retry'|'unknown'|'quarantined';
 export type Disposition = {state:'committed';outcome:Outcome}|{state:'refused'|'unknown'};
 export type HistoryKind = 'deliveries'|'subscriptions'|'attempts'|'health'|'custody'|'controls'|'administration'|'overview';
 export type Control = Readonly<{tenantId:string;actorId:string;requestId:string;targetId:string;reason:string;policyRevision:string} & (
  {action:'subscription-put';expectedRevision:number;consumerId:string;producerId:string;eventType:string;schemaVersion:number;classification:string} |
- {action:'subscription-revoke';expectedRevision:number} | {action:'dispatch-pause'|'dispatch-resume';expectedRevision:number} | {action:'replay'})>;
+ {action:'subscription-revoke';expectedRevision:number} | {action:'dispatch-pause'|'dispatch-resume';expectedRevision:number} | {action:'replay'} |
+ {action:'configuration-apply';expectedRevision:number;configurationRevision:string;settings:MessageQueuePolicy} |
+ {action:'preservation-hold'|'preservation-release'|'payload-retire';expectedRevision:number})>;
 export type ControlResult = {state:'committed';controlId:string;auditState:string}|{state:'refused'|'unknown';code?:string};
 export type HistoryResult = {state:'available';items:readonly Record<string,unknown>[];observedAt:QualifiedTime;nextCursor:string|null;completeness:'page'|'aggregate'}|{state:'refused'|'unavailable'};
 export interface DeliveryPort {
@@ -24,6 +27,10 @@ export interface Authority<Context> {
  exportHistory?(context:Context,tenantId:string,request:NativeExportRequest):Promise<ExportPermit|null>;
  /** Must verify actor, tenant, recent assurance, target, policy, approval and durable Audit recovery eligibility. */
  control(context:Context,request:Control):Promise<boolean>;
+ /** Separate host-only permission and verified effective Configuration provenance. */
+ configure?(context:Context,request:Extract<Control,{action:'configuration-apply'}>):Promise<boolean>;
+ /** Separate, current Privacy/Legal authority; verify hold identity, legal constraints, disposal and Audit policy. */
+ lifecycle?(context:Context,request:Extract<Control,{action:'preservation-hold'|'preservation-release'|'payload-retire'}>):Promise<boolean>;
 }
 export interface Consumer {
  /** Acknowledge only after independent durable intake; use producerId+tenantId+eventId as deduplication key. */
@@ -63,11 +70,15 @@ export function createMessageQueue<Context>(port:DeliveryPort,clock:ClockPort,au
    } catch {return {state:'unavailable'}}
   },
   async control(context:Context,request:Control):Promise<ControlResult>{
-   if(!request||!['subscription-put','subscription-revoke','replay','dispatch-pause','dispatch-resume'].includes(request.action)||![request.tenantId,request.actorId,request.requestId,request.targetId,request.policyRevision].every(v=>bounded(v))||!bounded(request.reason,2048))return {state:'refused'};
+   if(!request||!['subscription-put','subscription-revoke','replay','dispatch-pause','dispatch-resume','configuration-apply','preservation-hold','preservation-release','payload-retire'].includes(request.action)||![request.tenantId,request.actorId,request.requestId,request.targetId,request.policyRevision].every(v=>bounded(v))||!bounded(request.reason,2048))return {state:'refused'};
    if(request.action!=='replay'&&(!Number.isSafeInteger(request.expectedRevision)||request.expectedRevision<0))return {state:'refused'};
    if(request.action==='subscription-put'&&(![request.consumerId,request.producerId,request.eventType,request.classification].every(v=>bounded(v))||!Number.isInteger(request.schemaVersion)||request.schemaVersion<1))return {state:'refused'};
+   if(request.action==='configuration-apply'&&(request.targetId!=='configuration'||!bounded(request.configurationRevision)||!validMessageQueuePolicy(request.settings)))return {state:'refused',code:'invalid-configuration'};
+   if((request.action==='preservation-hold'||request.action==='preservation-release'||request.action==='payload-retire')&&!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(request.targetId))return {state:'refused'};
    try {
     if(!await authority.control(context,request))return {state:'refused'};
+    if(request.action==='configuration-apply'&&!await authority.configure?.(context,request))return {state:'refused'};
+    if((request.action==='preservation-hold'||request.action==='preservation-release'||request.action==='payload-retire')&&!await authority.lifecycle?.(context,request))return {state:'refused'};
     const now=await time();if(!now)return {state:'refused',code:'clock-unavailable'};
     return await port.control(request,now);
    }catch{return {state:'unknown'}}
