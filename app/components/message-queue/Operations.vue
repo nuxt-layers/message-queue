@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, nextTick } from 'vue'
+import { computed, ref, onMounted, nextTick, useId, watch } from 'vue'
+import RecordDetails from './RecordDetails.vue'
 type Kind = 'overview' | 'subscriptions' | 'deliveries' | 'attempts' | 'custody' | 'controls' | 'administration'
 type Item = Record<string, unknown>
 const props = defineProps<{
@@ -16,8 +17,15 @@ const next = ref<string|null>(null)
 const observed = ref('')
 const evidence = ref('')
 const available = ref(false)
+const expanded = ref<string|null>(null)
+const inspectionId = useId()
+const recordKeys:Partial<Record<Kind,string>>={subscriptions:'subscriptionId',deliveries:'deliveryId',attempts:'attemptId',custody:'transportId',controls:'controlId'}
+const recordKey=(item:Item)=>String(item[recordKeys[kind.value]??'']??'')
+const detailId=(item:Item)=>inspectionId+'-record-'+encodeURIComponent(recordKey(item))
+function toggleRecord(item:Item){const id=recordKey(item);expanded.value=expanded.value===id?null:id}
 const search = ref('')
 const stateFilter = ref('')
+watch([search,stateFilter],()=>{expanded.value=null})
 const commandNotice = ref('')
 const uncertain = ref(false)
 const pageCursor = ref<string|null>(null)
@@ -41,7 +49,7 @@ const keys = computed(()=>columns[kind.value])
 const field = (v:unknown) => v===null||v===undefined?'—':typeof v==='string'||typeof v==='number'||typeof v==='boolean'?String(v):'—'
 async function load(cursor:string|null=null) {
  if(busy.value)return
- busy.value=true;status.value='Loading';rows.value=[];next.value=null;observed.value='';evidence.value='';available.value=false
+ expanded.value=null;busy.value=true;status.value='Loading';rows.value=[];next.value=null;observed.value='';evidence.value='';available.value=false
  try {
   const r=await props.load(kind.value,cursor)
   if(r.state!=='available'){status.value=r.state==='refused'?'Access denied':'Transport information unavailable';return}
@@ -100,8 +108,6 @@ const brief=(v:unknown)=>{const value=field(v);return value.length>20?value.slic
 const visibleRows=computed(()=>{const term=search.value.trim().toLocaleLowerCase();let list=rows.value.filter(item=>(!term||Object.values(item).some(v=>field(v).toLocaleLowerCase().includes(term)))&&(!stateFilter.value||item.state===stateFilter.value));if(kind.value==='attempts')list=[...list].sort((a,b)=>Date.parse(field(b.startedAt))-Date.parse(field(a.startedAt)));return list})
 const selectedLabel=computed(()=>kinds.find(k=>k.id===kind.value)?.label??'')
 const actionColumn=computed(()=>available.value&&((kind.value==='deliveries'&&!!props.replay)||(kind.value==='subscriptions'&&!!props.control)))
-const copyNotice=ref('')
-async function copyValue(v:unknown){try{await navigator.clipboard.writeText(field(v));copyNotice.value='Identifier copied.'}catch{copyNotice.value='Copy unavailable; select the full identifier instead.'}}
 const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/total.value*100):0
 </script>
 <template>
@@ -119,7 +125,6 @@ const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/tota
   </div>
   <div class="mq-observation"><p role="status" aria-live="polite">{{ status }}</p><p v-if="observed" class="mq-muted">Qualified observation: <time :datetime="observed" :title="evidence">{{ timestamp(observed) }}</time></p></div>
   <p v-if="commandNotice" class="mq-notice" role="status">{{ commandNotice }}</p>
-  <p v-if="copyNotice" class="mq-muted" role="status">{{ copyNotice }}</p>
   <div v-if="available&&kind==='overview'&&summary" class="mq-overview">
    <div class="mq-metrics">
     <article v-for="m in metrics" :key="m.label" class="mq-surface mq-metric"><div><p class="mq-muted">{{ m.label }}</p><strong>{{ m.value }}</strong></div><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="m.icon"/></svg></article>
@@ -138,8 +143,9 @@ const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/tota
   <section v-else-if="available&&kind!=='overview'&&kind!=='administration'" class="mq-surface mq-records">
    <div class="mq-filters"><label>Search this page<input v-model="search" type="search" placeholder="Identifier, consumer, event…" /></label><label v-if="kind==='deliveries'">Delivery state<select v-model="stateFilter"><option value="">All states</option><option v-for="state in statuses" :key="state" :value="state">{{ displayState(state) }}</option></select></label><p class="mq-muted">{{ visibleRows.length }} of {{ rows.length }} records on this page</p></div>
    <div v-if="visibleRows.length" class="mq-scroll" tabindex="0" role="region" aria-label="Transport records">
-    <table><caption>{{ selectedLabel }} — authorised scope</caption><thead><tr><th v-for="key in keys" :key="key" scope="col">{{ labels[key]??key }}</th><th v-if="actionColumn" scope="col">Actions</th><th scope="col">Details</th></tr></thead>
-    <tbody><tr v-for="(item,i) in visibleRows" :key="i"><td v-for="key in keys" :key="key">
+    <table><caption>{{ selectedLabel }} — authorised scope</caption><thead><tr><th scope="col" class="mq-expand-cell"><span class="mq-sr-only">Details</span></th><th v-for="key in keys" :key="key" scope="col">{{ labels[key]??key }}</th><th v-if="actionColumn" scope="col">Actions</th></tr></thead>
+    <tbody><template v-for="item in visibleRows" :key="recordKey(item)">
+     <tr :class="{'mq-expanded':expanded===recordKey(item)}"><td class="mq-expand-cell"><button type="button" class="mq-disclosure" :aria-expanded="expanded===recordKey(item)" :aria-controls="detailId(item)" :aria-label="'Inspect '+recordKey(item)" :title="expanded===recordKey(item)?'Collapse details':'Expand details'" @click="toggleRecord(item)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="expanded===recordKey(item)?'M6 9l6 6 6-6':'M9 6l6 6-6 6'"/></svg></button></td><td v-for="key in keys" :key="key">
      <span v-if="key==='active'" class="mq-tag" :data-tone="item[key]?'success':'neutral'">{{ item[key]?'Active':'Inactive' }}</span>
      <span v-else-if="['state','outcome','auditState'].includes(key)" class="mq-tag" :data-tone="tone(item[key])">{{ displayState(item[key]) }}</span>
      <time v-else-if="['acceptedAt','startedAt','finishedAt','occurredAt'].includes(key)" :datetime="typeof item[key]==='string'?item[key]:undefined" :title="field(item[key])">{{ timestamp(item[key]) }}</time>
@@ -147,7 +153,8 @@ const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/tota
      <span v-else-if="key==='action'">{{ displayState(item[key]) }}</span>
      <span v-else>{{ field(item[key]) }}</span>
     </td><td v-if="actionColumn"><div class="mq-actions"><button v-if="kind==='deliveries'&&item.state==='quarantined'" type="button" :disabled="busy||uncertain" @click="prepare(field(item.deliveryId))">Review replay</button><template v-if="kind==='subscriptions'"><button type="button" :disabled="busy||uncertain" @click="editSubscription(item)">Review change</button><button v-if="item.active" type="button" :disabled="busy||uncertain" @click="prepareControl(item)">Review revocation</button></template></div></td>
-    <td><details><summary>Inspect</summary><dl class="mq-inspect"><div v-for="(value,key) in item" :key="key"><dt>{{ labels[key]??key }}</dt><dd>{{ field(value) }} <button v-if="identifier(key,value)" type="button" :aria-label="'Copy '+(labels[key]??key)" @click="copyValue(value)">Copy</button></dd></div></dl></details></td></tr></tbody></table>
+    </tr><tr v-show="expanded===recordKey(item)" :id="detailId(item)" class="mq-detail-row"><td :colspan="keys.length+1+(actionColumn?1:0)"><div v-if="expanded===recordKey(item)" class="mq-detail-content"><RecordDetails :kind="kind" :item="item" :labels="labels"/></div></td></tr>
+    </template></tbody></table>
    </div>
    <p v-else class="mq-empty">{{ rows.length?'No matching records on this page.':'No records in this scope.' }}</p>
    <footer class="mq-pagination"><button type="button" :disabled="busy||uncertain||!previous.length" @click="previousPage">Previous page</button><button type="button" :disabled="busy||uncertain||!next" @click="nextPage">Next page</button><span class="mq-muted">Page {{ previous.length+1 }} · filters apply to this page only</span></footer>
@@ -178,7 +185,9 @@ const percent=(state:string)=>total.value?Math.round((stateCount(state)??0)/tota
 .mq-overview,.mq-section{display:grid;gap:1rem;min-width:0}.mq-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem}.mq-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:1rem;align-items:start}.mq-surface{background:var(--api-fill-base-default,Canvas);color:var(--api-pen-base-default,CanvasText);border:1px solid var(--api-edge-base-default,GrayText);border-radius:.75rem;min-width:0}.mq-section,.mq-metric{padding:1.15rem}.mq-metric{display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem}.mq-metric strong{display:block;font-size:2rem;font-weight:650;font-variant-numeric:tabular-nums;margin-top:.4rem}.mq-metric svg{width:1.4rem;height:1.4rem}
 .mq-distribution{display:grid;grid-template-columns:minmax(6.5rem,1fr) 1.6fr 3rem;align-items:center;gap:.65rem;font-size:.875rem}.mq-distribution strong{text-align:right;font-variant-numeric:tabular-nums}.mq-track{height:.45rem;background:var(--api-fill-floor-default,Canvas);border-radius:1rem;overflow:hidden}.mq-bar{height:100%;background:var(--api-pen-muted-default,GrayText);border-radius:1rem}.mq-bar.mq-success{background:var(--api-pen-success-default,GrayText)}.mq-bar.mq-warning{background:var(--api-pen-warning-default,GrayText)}.mq-bar.mq-error{background:var(--api-pen-error-default,GrayText)}
 .mq-tag{display:inline-flex;align-items:center;gap:.35rem;border:1px solid var(--api-edge-base-default,GrayText);border-radius:1rem;padding:.2rem .55rem;font-size:.8rem;font-weight:500;white-space:nowrap}.mq-tag::before{content:'';width:.45rem;height:.45rem;border-radius:50%;background:currentColor}.mq-tag[data-tone=success]{background:var(--api-fill-success-default,Canvas);color:var(--api-pen-success-default,CanvasText);border-color:var(--api-edge-success-default,GrayText)}.mq-tag[data-tone=warning]{background:var(--api-fill-warning-default,Canvas);color:var(--api-pen-warning-default,CanvasText);border-color:var(--api-edge-warning-default,GrayText)}.mq-tag[data-tone=error]{background:var(--api-fill-error-default,Canvas);color:var(--api-pen-error-default,CanvasText);border-color:var(--api-edge-error-default,GrayText)}
-.mq-details,.mq-inspect{display:grid;gap:.65rem}.mq-details>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding-bottom:.5rem;border-bottom:1px solid var(--api-edge-base-default,GrayText)}.mq-details dd,.mq-inspect dd{overflow-wrap:anywhere;min-width:0}.mq-details dt,.mq-inspect dt{font-size:.875rem;font-weight:500}.mq-records{overflow:hidden}.mq-filters{display:flex;flex-wrap:wrap;align-items:end;gap:1rem;padding:1rem}.mq-filters label{flex:1;min-width:min(100%,12rem)}.mq-panel label:not(.mq-check){display:grid;gap:.35rem;font-weight:500;font-size:.875rem}.mq-panel input:not([type=checkbox]),.mq-panel select,.mq-panel textarea{width:100%;min-width:0;padding:.6rem .75rem;min-height:44px;border:1px solid var(--api-edge-input-default,GrayText);border-radius:.45rem;background:var(--api-fill-input-default,Canvas);color:var(--api-pen-input-default,CanvasText);font:inherit}.mq-panel textarea{min-height:6rem}.mq-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}.mq-check{display:flex;align-items:center;gap:.5rem;min-height:44px}.mq-check input{width:1.15rem;height:1.15rem}.mq-confirm{border-left-width:4px;border-left-color:var(--api-edge-warning-default,GrayText)}.mq-confirm .mq-id{overflow-wrap:anywhere}
-.mq-scroll{overflow:auto;max-width:100%;padding:2px}.mq-panel table{border-collapse:collapse;width:100%;text-align:left;font-size:.875rem}.mq-panel caption{text-align:left;padding:.75rem 1rem;font-weight:600}.mq-panel th,.mq-panel td{border-bottom:1px solid var(--api-edge-base-default,GrayText);padding:.7rem .85rem;vertical-align:top}.mq-panel th{white-space:nowrap;font-weight:600;background:var(--api-fill-floor-default,Canvas);color:var(--api-pen-floor-default,CanvasText)}.mq-panel td{min-width:5rem;max-width:22rem;overflow-wrap:anywhere}.mq-panel td:has(.mq-tag),.mq-panel td:has(.mq-id){white-space:nowrap}.mq-panel td:has(time){min-width:11rem}.mq-id{font-family:ui-monospace,monospace;font-size:.8rem}.mq-panel details{min-width:5rem}.mq-panel summary{cursor:pointer;padding:.35rem;min-height:44px}.mq-inspect{white-space:normal;min-width:12rem;max-width:20rem;padding:.5rem}.mq-inspect button{margin-top:.25rem}.mq-pagination{padding:1rem}.mq-empty,.mq-notice{padding:1rem;overflow-wrap:anywhere}.mq-notice{border-left:3px solid var(--api-edge-base-default,GrayText)}
+.mq-details{display:grid;gap:.65rem}.mq-details>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding-bottom:.5rem;border-bottom:1px solid var(--api-edge-base-default,GrayText)}.mq-details dd{overflow-wrap:anywhere;min-width:0}.mq-details dt{font-size:.875rem;font-weight:500}.mq-records{overflow:hidden}.mq-filters{display:flex;flex-wrap:wrap;align-items:end;gap:1rem;padding:1rem}.mq-filters label{flex:1;min-width:min(100%,12rem)}.mq-panel label:not(.mq-check){display:grid;gap:.35rem;font-weight:500;font-size:.875rem}.mq-panel input:not([type=checkbox]),.mq-panel select,.mq-panel textarea{width:100%;min-width:0;padding:.6rem .75rem;min-height:44px;border:1px solid var(--api-edge-input-default,GrayText);border-radius:.45rem;background:var(--api-fill-input-default,Canvas);color:var(--api-pen-input-default,CanvasText);font:inherit}.mq-panel textarea{min-height:6rem}.mq-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}.mq-check{display:flex;align-items:center;gap:.5rem;min-height:44px}.mq-check input{width:1.15rem;height:1.15rem}.mq-confirm{border-left-width:4px;border-left-color:var(--api-edge-warning-default,GrayText)}.mq-confirm .mq-id{overflow-wrap:anywhere}
+.mq-scroll{overflow:auto;max-width:100%;padding:2px;container-type:inline-size}.mq-panel table{border-collapse:collapse;width:100%;text-align:left;font-size:.875rem}.mq-panel caption{text-align:left;padding:.75rem 1rem;font-weight:600}.mq-panel th,.mq-panel td{border-bottom:1px solid var(--api-edge-base-default,GrayText);padding:.7rem .85rem;vertical-align:top}.mq-panel th{white-space:nowrap;font-weight:600;background:var(--api-fill-floor-default,Canvas);color:var(--api-pen-floor-default,CanvasText)}.mq-panel td{min-width:5rem;max-width:22rem;overflow-wrap:anywhere}.mq-panel td:has(.mq-tag),.mq-panel td:has(.mq-id){white-space:nowrap}.mq-panel td:has(time){min-width:11rem}.mq-id{font-family:ui-monospace,monospace;font-size:.8rem}.mq-pagination{padding:1rem}.mq-empty,.mq-notice{padding:1rem;overflow-wrap:anywhere}.mq-notice{border-left:3px solid var(--api-edge-base-default,GrayText)}
 @media(max-width:600px){.mq-panel{gap:1rem}.mq-panel h1{font-size:1.5rem}.mq-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.mq-nav button{justify-content:flex-start;text-align:left}.mq-panel .mq-observation{align-items:flex-start;flex-direction:column}.mq-distribution{grid-template-columns:minmax(6.5rem,1fr) 1fr 2.5rem}}
+.mq-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.mq-panel th.mq-expand-cell,.mq-panel td.mq-expand-cell{width:3rem;min-width:3rem;max-width:3rem;padding:.25rem .4rem;vertical-align:middle}.mq-panel button.mq-disclosure{width:2rem;height:2rem;min-height:2rem;padding:.25rem;border-color:transparent;background:transparent;color:inherit}.mq-panel button.mq-disclosure:hover,.mq-panel button.mq-disclosure[aria-expanded=true]{background:var(--api-fill-base-selected,Canvas);border-color:var(--api-edge-base-default,GrayText)}.mq-expanded>td{background:var(--api-fill-floor-default,Canvas)}.mq-panel tr.mq-detail-row>td{padding:.75rem 1rem;max-width:none;white-space:normal;background:var(--api-fill-floor-default,Canvas)}.mq-detail-content{max-width:calc(100cqi - 2rem);min-width:0}
 </style>
