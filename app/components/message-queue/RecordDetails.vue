@@ -5,8 +5,8 @@ const props=defineProps<{kind:string;item:Item;labels:Record<string,string>}>()
 const kindTitle:Record<string,string>={subscriptions:'Subscription details',deliveries:'Delivery details',attempts:'Attempt details',custody:'Custody details',controls:'Control record details'}
 const field=(v:unknown)=>v===null||v===undefined?'—':typeof v==='string'||typeof v==='number'||typeof v==='boolean'?String(v):'—'
 const identityKeys=['subscriptionId','consumerId','producerId','deliveryId','eventId','transportId','attemptId','controlId','correlationId','targetId']
-const timeKeys=['acceptedAt','startedAt','finishedAt','occurredAt']
-const evidenceKeys=['clockEvidence','finishEvidence']
+const timeKeys=['acceptedAt','startedAt','finishedAt','occurredAt','payloadRetiredAt']
+const evidenceKeys=['clockEvidence','finishEvidence','retirementClockEvidence']
 const groups=computed(()=>{
  const keys=Object.keys(props.item)
  return [
