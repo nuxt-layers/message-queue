@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "typescript": "6.0.3",
-    "@nuxt-layers/ui": "github:nuxt-layers/ui#2b6bdb6f769c70a561efc74c09a9f9103105f69a"
+    "@nuxt-layers/ui": "github:nuxt-layers/ui#026bf19005e86bcf1496d7839c16570713aee17c"
   },
   "exports": {
     ".": "./nuxt.config.ts",
