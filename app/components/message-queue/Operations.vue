@@ -162,16 +162,26 @@ const nativeFieldClass='min-h-[44px] w-full min-w-0 rounded-control border borde
 function clearFilters(){if(busy.value||uncertain.value)return;search.value='';stateFilter.value='';if(props.query)applyFilters()}
 </script>
 <template>
- <UiSurface as="section" :bordered="false" class="mq-panel gap-step-md p-0!" aria-label="Message Queue operations">
+ <UiSurface as="section" :bordered="false" class="mq-panel gap-step-md" aria-label="Message Queue operations">
   <header class="mq-header">
-   <div class="mq-brand"><div><h1 class="text-title font-bold wrap-anywhere">Message Queue</h1><p class="mq-muted text-caption text-pen-muted-default wrap-anywhere">Transport custody, routing and delivery assurance</p></div></div>
+   <h1 class="text-title font-bold wrap-anywhere">Message Queue</h1>
    <UiButton touch-target variant="secondary" type="button" :disabled="busy||uncertain" @click="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5 M4 17v-5h5 M5 7a8 8 0 0 1 13-2l2 7 M19 17a8 8 0 0 1-13 2l-2-7"/></svg> Refresh</UiButton>
   </header>
-  <nav aria-label="Message Queue sections" class="mq-nav gap-step-2xs">
-   <UiButton touch-target variant="quiet" v-for="k in kinds" :key="k.id" type="button" :aria-pressed="kind===k.id" :disabled="busy||uncertain" @click="choose(k.id)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="icons[k.id]"/></svg>{{ k.label }}</UiButton>
+  <nav aria-label="Message Queue sections" class="min-w-0">
+   <ul class="flex min-w-0 flex-wrap items-stretch gap-step-xs border-b border-edge-base-default pb-step-xs">
+    <li v-for="k in kinds" :key="k.id" class="min-w-0 max-w-full">
+     <button type="button" :aria-pressed="kind===k.id" :disabled="busy||uncertain" @click="choose(k.id)"
+       class="flex min-h-[44px] min-w-[44px] max-w-full items-center justify-center gap-step-xs rounded-control px-step-sm py-step-xs text-body font-medium no-underline focus-visible:outline-focus focus-visible:outline-offset-focus focus-visible:outline-edge-base-focus disabled:opacity-50 disabled:cursor-not-allowed"
+       :class="kind===k.id ? 'border-b-2 border-edge-base-selected bg-fill-base-selected text-pen-base-selected' : 'border-0 bg-fill-base-default text-pen-base-default hover:bg-fill-base-hover hover:text-pen-base-hover active:bg-fill-base-pressed active:text-pen-base-pressed'">
+      <svg class="size-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path :d="icons[k.id]"/></svg><span class="min-w-0 wrap-anywhere">{{ k.label }}</span>
+     </button>
+    </li>
+   </ul>
   </nav>
   <UiWorkspace>
    <div class="mq-content gap-step-md">
+  <p class="text-body text-pen-muted-default wrap-anywhere">Transport custody, routing and delivery assurance</p>
+  <slot name="scope" />
   <div class="mq-toolbar">
    <div><h2 class="text-heading font-bold wrap-anywhere">{{ selectedLabel }}</h2><p class="mq-muted text-caption text-pen-muted-default wrap-anywhere">{{ descriptions[kind] }}</p></div>
    <div class="mq-actions">
@@ -191,6 +201,7 @@ function clearFilters(){if(busy.value||uncertain.value)return;search.value='';st
   <UiAlert v-if="exportNotice" :tone="exportTone" class="wrap-anywhere">{{ exportNotice }}</UiAlert>
   <div class="mq-observation"><p role="status" aria-live="polite">{{ status }}</p><p v-if="observed" class="mq-muted text-caption text-pen-muted-default wrap-anywhere">Qualified observation: <time :datetime="observed" :title="evidence">{{ timestamp(observed) }}</time></p></div>
   <UiAlert v-if="commandNotice" :tone="commandTone" class="wrap-anywhere">{{ commandNotice }}</UiAlert>
+  <slot v-if="kind==='administration'" name="administration" />
   <div v-if="available&&kind==='overview'&&summary" class="mq-overview">
    <div class="mq-metrics gap-step-md">
     <UiSurface as="article" v-for="m in metrics" :key="m.label" class="mq-metric gap-step-sm"><div><p class="mq-muted text-caption text-pen-muted-default wrap-anywhere">{{ m.label }}</p><strong class="text-title font-semibold tabular-nums wrap-anywhere">{{ m.value }}</strong></div><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="m.icon"/></svg></UiSurface>
@@ -247,7 +258,8 @@ function clearFilters(){if(busy.value||uncertain.value)return;search.value='';st
  </UiSurface>
 </template>
 <style scoped>
-.mq-panel{display:grid;max-width:100%;min-width:0}
+.mq-panel,.mq-content{display:grid;grid-template-columns:minmax(0,1fr);max-width:100%;min-width:0}
+.mq-panel > *,.mq-content > *{min-width:0;max-width:100%}
 .mq-content,.mq-overview,.mq-section,.mq-records{display:grid;min-width:0}
 .mq-content,.mq-overview{gap:1rem}
 .mq-header,.mq-toolbar,.mq-observation,.mq-brand,.mq-actions,.mq-pagination{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;min-width:0}
@@ -256,9 +268,6 @@ function clearFilters(){if(busy.value||uncertain.value)return;search.value='';st
 .mq-panel svg{width:1.125rem;height:1.125rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .mq-panel button{gap:.45rem;overflow-wrap:anywhere}
 .mq-panel :focus-visible:not(button){outline:2px solid var(--api-edge-base-focus,currentColor);outline-offset:2px}
-.mq-nav{display:flex;flex-wrap:wrap;gap:.25rem;border-bottom:1px solid var(--api-edge-base-default,GrayText);padding-bottom:.5rem;min-width:0}
-.mq-nav button{justify-content:flex-start;text-align:start;position:relative;max-width:100%}
-.mq-nav button[aria-pressed=true]::after{content:'';position:absolute;inset-inline:.5rem;bottom:0;height:2px;background:currentColor}
 .mq-metrics,.mq-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:1rem}
 .mq-split{grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));align-items:start}
 .mq-section{gap:1rem}.mq-metric{display:flex;justify-content:space-between;align-items:flex-start;min-width:0}
