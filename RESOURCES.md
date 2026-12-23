@@ -47,7 +47,7 @@ The target contract pins the exact provider revisions in §3.6. These candidates
 | privacy | [#1](https://github.com/nuxt-layers/privacy/pull/1) | `fa1a2f74de5adbc5a49e893252f596110ede00a7` |
 | workflow | [#1](https://github.com/nuxt-layers/workflow/pull/1) | `f4e8370510adb4d33b581b785ac753d8f5e2a3a7` |
 | identity | [#57](https://github.com/nuxt-layers/identity/pull/57) | `b382288469e855ad3ff3ce3133d2725a0b03a0e6` |
-| configuration | [#36](https://github.com/nuxt-layers/configuration/pull/36) | `673f3bff1adace9c851d4e546dc6c0caeff9a840` |
+| configuration | [#36](https://github.com/nuxt-layers/configuration/pull/36) | `11a3be47e939964ed9c827240ee9a5dc80ed79ae` |
 | theme-manager | [#50](https://github.com/nuxt-layers/theme-manager/pull/50) | `6405cab32a2d0645075e147c4d09da6486964845` |
 | cryptographic | [#5](https://github.com/nuxt-layers/cryptographic/pull/5) | `b3b1eeb5d393545f7158494552b0c5bfee77c312552bb117d5f27bda36ebf6a3` |
 | authorisation | [#44](https://github.com/nuxt-layers/authorisation/pull/44) | `e24984c2de204b9d0c62f5f16532d95f0eb67d1e` |
