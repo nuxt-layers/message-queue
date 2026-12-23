@@ -867,3 +867,8 @@ export function composeMessageQueue<C>(options:{sql:RuntimeSql;clock:ClockPort;i
 ```
 
 These signatures describe the current development candidate, not a verified API. The nine-key legacy policy and existing control evidence remain version 1, separate from the 12-key target policy. No target requirement is satisfied merely by legacy API availability.
+
+
+## Scheduler lifecycle source binding (version 1 target)
+
+Use the existing ProducerTransport<C>.handoff and reconcileCustody contracts unchanged. Scheduler claimOutbox supplies original committed event ID, source sequence, source ref, type/version, recorded UTC and correlation; independently bound Scheduler adapter supplies verified commitment evidence, checkpoint token (opaque current claim fence), exact scope, approved purpose/classification and the minimum safe event payload. Destination selection is a verified subscription, not authority from an event field. MQ SourceClaimPort.verifyCommitted independently verifies exact event and claim, not another owner's private store; checkpoint maps accepted/duplicate matching custodyId/eventId to Scheduler recordHandoff accepted with a source-owned receipt reference. Unknown checkpoint retains the same identity for retry; refused/unknown custody never acknowledges source and stays pending or quarantined under original policy. Positively not-found after reconciliation allows retry of the same event only. Transport acceptance is not Scheduler execution, Audit custody or recipient processing. MQ never starts a schedule; Scheduler never waits for MQ in its domain transaction. Keep prior facets, no reverse runtime dependency.
