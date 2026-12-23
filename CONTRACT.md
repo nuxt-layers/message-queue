@@ -37,3 +37,38 @@ Overview and administration expose `providerEvidence` = `pointer-check-passed`, 
 
 ## Current limits and release conditions
 Draft implementation, not independently accepted at this revision. Provider cutover, verified backup/recovery, full metadata/identity disposition and backup erasure, schema migration of retained deliveries, fair dispatch, worker liveness and actual Configuration host composition are not yet implemented or proven. Mandatory privacy/retention policy must be satisfied before live use; no production retention claim. Previous local acceptance passed independent durable producer/consumer persistence, qualified Clock, abrupt worker termination and committed response loss; migration 006 and its new behaviour require fresh independent acceptance. Actual IAM, Legal Compliance and Audit composition remain separate obligations.
+
+## Proposed target contract extension — Booking reconciliation
+
+| Status | Value |
+|---|---|
+| Target compatibility | Next compatible target, subject to owner acceptance; current documented interfaces unchanged |
+| Implementation and verification | Extension not established as implemented, released or accepted |
+
+The [Message Queue design](https://github.com/nuxt-layers/architecture/blob/de36c73ea30f89d5e925d991cdfc10e8079408be/docs/services/message-queue/services-record.md) §3 specifies source custody and acknowledgement. The following target typed boundary describes the existing semantic guarantees; it does not assert the present development entry points support these exact types.
+
+```ts
+type Instant = string
+type ResourceRef = { owner: string; type: string; id: string; revision?: string }
+type Scope = { kind: 'tenant'; tenantId: string; owningGroupId: string; resource: ResourceRef }
+  | { kind: 'installation'; installationId: string; resource: ResourceRef }
+type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json }
+type Claim = { scope: Scope; producer: string; eventId: string; checkpoint: string;
+  commitmentEvidence: string; eventType: string; schemaVersion: number;
+  occurredAt: Instant; committedAt: Instant; classification: string; purpose: string;
+  correlationId?: string; causationId?: string }
+  & ({ payload: Json; reference?: never } | { reference: ResourceRef; payload?: never })
+type CustodyReceipt = { outcome: 'accepted'|'duplicate'; custodyId: string; eventId: string;
+  checkpoint: 'pending'|'confirmed'|'unknown' }
+  | { outcome: 'refused'|'unknown'; eventId: string; code: string }
+type SourceClaimPort = {
+  verifyCommitted(claim: Claim): Promise<boolean>
+  checkpoint(claim: Claim, receipt: Extract<CustodyReceipt,{ outcome: 'accepted'|'duplicate' }>): Promise<'confirmed'|'unknown'>
+}
+interface ProducerTransport<C> {
+  handoff(context: C, claim: Claim, source: SourceClaimPort): Promise<CustodyReceipt>
+  reconcileCustody(context: C, claim: Claim): Promise<CustodyReceipt | { outcome: 'not-found'; eventId: string }>
+}
+```
+
+Source claim must be durably committed before dispatch; independently compare trusted producer, tenant/installation, scope, schema version, classification, purpose and source proof. No privileged client call, user-chosen scope or source callback that waits on the initiating transaction. Claim immutable within partition/producer/event ID; identical duplicate returns original custody ID, conflicting content refuses. A positive custody result requires committed transport transaction; checkpoint only exact validated receipt; source checkpoint failure is independently retryable without repeating business effect. Unknown custody never checkpoints. Source uses the same immutable claim for reconciliation and retry; not-found cannot prove a source mutation absent. Authorise read-back and never return payload. One acceptance is custody only, not business result, delivery/order guarantee or recipient acknowledgement. Consumer acknowledgement requires its own durable intake with matching delivery/attempt/lease and deduplication; expiry or revocation fences ownership. Booking produces committed source events, transforms to this claim using its outbox checkpoint and qualified commit evidence, and stores custodyRef only on positive matching receipt. Source aggregate sequence is not delivery order. Preserve current limits and retry ceilings above; source remains pending on capacity/outage. Acceptance evidence must include lost response before/after custody, conflicting replay, checkpoint failure, out-of-order delivery and stale lease; no tests or live acceptance claimed.
