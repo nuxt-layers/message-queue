@@ -1,0 +1,229 @@
+{
+  "schemaVersion": "1",
+  "name": "@nuxt-layers/message-queue",
+  "version": "0.0.0",
+  "classification": "platform",
+  "status": "target-contract",
+  "provides": [
+    {
+      "capability": "MessageQueue",
+      "contractVersion": "1",
+      "interfaces": [
+        "message-handoff",
+        "subscription-routing",
+        "consumer-acknowledgement",
+        "message-replay",
+        "transport-interrogation",
+        "transport-administration",
+        "transport-lifecycle",
+        "operator-workspace",
+        "help-resources",
+        "internationalisation-resources",
+        "error-definitions",
+        "transport-evidence"
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "capability": "Clock",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "current-time",
+        "temporal-arithmetic",
+        "temporal-validation"
+      ],
+      "purpose": "Establish trusted instants for leases, receipts and lifecycle. Apply owner-defined time arithmetic. Reject malformed or untrusted time."
+    },
+    {
+      "capability": "Authorisation",
+      "contractVersion": "5",
+      "optional": false,
+      "interfaces": [
+        "access-decision"
+      ],
+      "purpose": "Enforce current scoped access and disclosure decisions."
+    },
+    {
+      "capability": "Identity",
+      "contractVersion": "2",
+      "optional": false,
+      "interfaces": [
+        "standing-query"
+      ],
+      "purpose": "Resolve current principal standing and authoritative ownership context."
+    },
+    {
+      "capability": "Authentication",
+      "contractVersion": "2",
+      "optional": false,
+      "interfaces": [
+        "authentication-assertion"
+      ],
+      "purpose": "Establish trusted actor assertion, assurance and recency."
+    },
+    {
+      "capability": "Configuration",
+      "contractVersion": "2",
+      "optional": false,
+      "interfaces": [
+        "effective-settings"
+      ],
+      "purpose": "Apply authorised live settings and provenance."
+    },
+    {
+      "capability": "ErrorNormalisation",
+      "contractVersion": "0.1.0",
+      "optional": false,
+      "interfaces": [
+        "normalise-error"
+      ],
+      "purpose": "Normalise source-owned safe error definitions through the shared contract."
+    },
+    {
+      "capability": "UuidGenerator",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "generate-uuid"
+      ],
+      "purpose": "Generate stable non-time-revealing owned identifiers."
+    },
+    {
+      "capability": "Cryptographic",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "content-digests",
+        "authenticated-encryption",
+        "cryptographic-profiles"
+      ],
+      "purpose": "Generate and verify exact versioned content digests through the approved cryptographic owner. Bind cursor contents and context to an approved protected profile. Establish approved profile eligibility and historical verification."
+    },
+    {
+      "capability": "Audit",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "evidence-intake"
+      ],
+      "purpose": "Accountable evidence must complete independently of transport."
+    },
+    {
+      "capability": "Privacy",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "retention-coordination",
+        "disclosure-constraint"
+      ],
+      "purpose": "Determine lawful retention, holds and disposition without reowning privacy policy. Obtain current privacy constraints before disclosure."
+    },
+    {
+      "capability": "LegalCompliance",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "qualified-constraint"
+      ],
+      "purpose": "Obtain qualified applicable legal constraints and preservation authority."
+    },
+    {
+      "capability": "Workflow",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "approval-outcome"
+      ],
+      "purpose": "Qualify policy-required approval against the actual immutable action."
+    },
+    {
+      "capability": "UI",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "component-library"
+      ],
+      "purpose": "Use reusable accessible components in the selected operator workspace. Development increment 1 is the reviewed provisional interface identifier, not release acceptance."
+    },
+    {
+      "capability": "ThemeManager",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "effective-theme"
+      ],
+      "purpose": "Optional operator: effective-theme presentation compatibility 1; headless unaffected."
+    }
+  ],
+  "publicExports": [
+    ".",
+    "./core",
+    "./server",
+    "./operator",
+    "./outbox",
+    "./audit"
+  ],
+  "ports": [
+    {
+      "port": "MqSql",
+      "optional": false,
+      "purpose": "Scoped durable committed database and queue resource."
+    },
+    {
+      "port": "MqClock",
+      "optional": false
+    },
+    {
+      "port": "MqAuthority",
+      "optional": false
+    },
+    {
+      "port": "MqOptions.configuration",
+      "optional": false
+    },
+    {
+      "port": "MqCryptography",
+      "optional": false
+    },
+    {
+      "port": "MqOptions.uuid",
+      "optional": false
+    },
+    {
+      "port": "MqOptions.normaliseError",
+      "optional": false
+    },
+    {
+      "port": "MqOptions.consumers",
+      "optional": false
+    },
+    {
+      "port": "MqOptions.audit",
+      "optional": false
+    },
+    {
+      "port": "MqOptions.lifecycle",
+      "optional": false
+    },
+    {
+      "port": "MqOptions.diagnostics",
+      "optional": true
+    },
+    {
+      "port": "MqOptions.providerResources",
+      "optional": true,
+      "purpose": "Approved scoped reference-provider resources for cutover; missing denies cutover."
+    },
+    {
+      "port": "MqAuthority.legalDisposition",
+      "optional": true,
+      "purpose": "Required for applicable cross-owner legal destructive disposition; refuse when required reservation unavailable."
+    }
+  ],
+  "integration": {
+    "headless": "composeMessageQueue",
+    "presentation": "optional Nuxt layer and operator"
+  }
+}

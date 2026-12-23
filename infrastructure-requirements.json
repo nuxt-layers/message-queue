@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "artefact": "message-queue",
+  "requirements": [
+    {
+      "id": "durable-transport",
+      "kind": "data-store",
+      "port": "MqSql",
+      "contract": "CONTRACT.md",
+      "compatibility": "Scoped durable application database/queue with atomic owner-local custody, delivery and evidence. PostgreSQL 18 + PGMQ reference; independent installation and least privilege, DB-01/APP-01–04. No Temporal database.",
+      "optional": false,
+      "failureBehavior": "Refuse new custody or affected transitions; ambiguous commit unknown; preserve source checkpoints and existing queue; no volatile fallback."
+    },
+    {
+      "id": "qualified-utc",
+      "kind": "time-assurance",
+      "port": "MqClock",
+      "contract": "CONTRACT.md",
+      "compatibility": "Current independently qualified UTC evidence; Desktop utc-assurance, UTC-01 and APP-03; approved production equivalent.",
+      "optional": false,
+      "failureBehavior": "Refuse new admission, lease and time-sensitive controls on absent or unqualified time; preserve work."
+    }
+  ]
+}

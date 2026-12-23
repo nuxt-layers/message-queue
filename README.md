@@ -1,8 +1,12 @@
 # Message Queue
 
-Provider-neutral committed-source-outbox transport on PostgreSQL 18 and PGMQ. No direct publish, Temporal Gateway dependency, business execution or shared producer/consumer tables.
+Message Queue is the platform's provider-neutral service for committed source outbox custody, subscriptions, bounded delivery and recovery, independent consumer acknowledgement, scoped operational inspection and accountable administration. It does not own business events, effects, schedules, workflows or external delivery outcomes.
 
-Draft development branch. See [public contract](CONTRACT.md), [storage register](STORAGE-REGISTER.md) and [threat model](THREAT-MODEL.md). Optional Nuxt operator component is host-composed; trusted authority and Clock are required for live operations.
+See [CONTRACT.md](CONTRACT.md) for the only consumer integration handover, including required infrastructure, Clock, IAM, Configuration, Privacy, Error Normalisation, Cryptographic, UUID Generator, Audit and selected source/consumer ports; Legal Compliance and Workflow apply when required. Headless operation is independent of the optional Nuxt operator workspace, which requires UI and Theme Manager.
+
+Install an accepted compatible revision only after the applicable acceptance gates. For independent development against the coordinated target contract, implement isolated contract-conformant substitutes; see §3.6 for exact owner contract candidates and acceptance order. The headless composition entry is `@nuxt-layers/message-queue/server`; the optional Nuxt layer and operator use the documented public entries. No direct publish, Temporal dependency, shared business tables or live synthetic provider.
+
+The [contract status](CONTRACT.md) distinguishes the target from the existing development candidate. Existing local development instructions and reference provider commands below are for the legacy candidate only; they do not demonstrate target acceptance.
 
 ## Local development
 
