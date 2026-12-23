@@ -4,7 +4,7 @@ Message Queue is the platform's provider-neutral service for committed source ou
 
 See [CONTRACT.md](CONTRACT.md) for the only consumer integration handover, including required infrastructure, Clock, IAM, Configuration, Privacy, Error Normalisation, Cryptographic, UUID Generator, Audit and selected source/consumer ports; Legal Compliance and Workflow apply when required. Headless operation is independent of the optional Nuxt operator workspace, which requires UI and Theme Manager.
 
-Install an accepted compatible revision only after the applicable acceptance gates. For independent development against the proposed target, implement isolated contract-conformant substitutes. The headless composition entry is `@nuxt-layers/message-queue/server`; the optional Nuxt layer and operator use the documented public entries. No direct publish, Temporal dependency, shared business tables or live synthetic provider.
+Install an accepted compatible revision only after the applicable acceptance gates. For independent development against the coordinated target contract, implement isolated contract-conformant substitutes; see §3.6 for exact owner contract candidates and acceptance order. The headless composition entry is `@nuxt-layers/message-queue/server`; the optional Nuxt layer and operator use the documented public entries. No direct publish, Temporal dependency, shared business tables or live synthetic provider.
 
 The [contract status](CONTRACT.md) distinguishes the target from the existing development candidate. Existing local development instructions and reference provider commands below are for the legacy candidate only; they do not demonstrate target acceptance.
 

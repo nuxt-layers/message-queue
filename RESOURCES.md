@@ -6,13 +6,13 @@ The governing architecture and approved owner contracts take precedence; externa
 
 | Resource | Authority / selected baseline |
 |---|---|
-| Architecture instructions | [AGENTS.md](https://github.com/nuxt-layers/architecture/blob/f17a00b5c792dfda059711dbb61f9261a4d5f35d/AGENTS.md) |
-| Development protocol | [CONTRIBUTING.md](https://github.com/nuxt-layers/architecture/blob/f17a00b5c792dfda059711dbb61f9261a4d5f35d/CONTRIBUTING.md) |
-| Document hierarchy | [Architecture README](https://github.com/nuxt-layers/architecture/blob/f17a00b5c792dfda059711dbb61f9261a4d5f35d/README.md) |
-| Approved Message Queue design and descriptor | [Record](https://github.com/nuxt-layers/architecture/blob/f17a00b5c792dfda059711dbb61f9261a4d5f35d/docs/services/message-queue/services-record.md), [artefact.json](https://github.com/nuxt-layers/architecture/blob/f17a00b5c792dfda059711dbb61f9261a4d5f35d/docs/services/message-queue/artefact.json) |
-| Accepted decisions | [ADRs](https://github.com/nuxt-layers/architecture/tree/f17a00b5c792dfda059711dbb61f9261a4d5f35d/docs/decisions): 0001, 0002, 0004, 0008, 0010–0013, 0016–0017, 0019, 0021–0022 |
-| Engineering and applicable specialist standards | [Standards](https://github.com/nuxt-layers/architecture/tree/f17a00b5c792dfda059711dbb61f9261a4d5f35d/docs/standards): architecture, capability, composition, engineering, TypeScript, Nuxt, IAM, security, privacy and presentation |
-| Canonical schemas | [Schema registry](https://github.com/nuxt-layers/architecture/tree/f17a00b5c792dfda059711dbb61f9261a4d5f35d/schemas): capability, infrastructure-requirements, toolchain |
+| Architecture instructions | [AGENTS.md](https://github.com/nuxt-layers/architecture/blob/84976b2ffca079744857db5e713bcba56f2c1639/AGENTS.md) |
+| Development protocol | [CONTRIBUTING.md](https://github.com/nuxt-layers/architecture/blob/84976b2ffca079744857db5e713bcba56f2c1639/CONTRIBUTING.md) |
+| Document hierarchy | [Architecture README](https://github.com/nuxt-layers/architecture/blob/84976b2ffca079744857db5e713bcba56f2c1639/README.md) |
+| Approved Message Queue design and descriptor | [Record](https://github.com/nuxt-layers/architecture/blob/84976b2ffca079744857db5e713bcba56f2c1639/docs/services/message-queue/services-record.md), [artefact.json](https://github.com/nuxt-layers/architecture/blob/84976b2ffca079744857db5e713bcba56f2c1639/docs/services/message-queue/artefact.json) |
+| Accepted decisions | [ADRs](https://github.com/nuxt-layers/architecture/tree/84976b2ffca079744857db5e713bcba56f2c1639/docs/decisions): 0001, 0002, 0004, 0008, 0010–0013, 0016–0017, 0019, 0021–0022 |
+| Engineering and applicable specialist standards | [Standards](https://github.com/nuxt-layers/architecture/tree/84976b2ffca079744857db5e713bcba56f2c1639/docs/standards): architecture, capability, composition, engineering, TypeScript, Nuxt, IAM, security, privacy and presentation |
+| Canonical schemas | [Schema registry](https://github.com/nuxt-layers/architecture/tree/84976b2ffca079744857db5e713bcba56f2c1639/schemas): capability, infrastructure-requirements, toolchain |
 | Infrastructure | [Public contract](https://github.com/nuxt-layers/infrastructure/blob/master/CONTRACT.md), application-postgresql and utc-assurance; deployment-specific acceptance required |
 | Shared repository resources | [Development Tools at 7c6d160bf069d82a63b19903e1a210ab32dafced49ee3bd29082014108c8cd69](https://github.com/nuxt-layers-test/development-tools/tree/7c6d160bf069d82a63b19903e1a210ab32dafced49ee3bd29082014108c8cd69/docs): AGENTS template, CONTRIBUTING, root .gitignore, .node-version and .npmrc; use immutable selected revision and compare shared text before adopting updates. |
 | Toolchain baseline | [Catalogue](https://github.com/nuxt-layers-test/development-tools/blob/7c6d160bf069d82a63b19903e1a210ab32dafced49ee3bd29082014108c8cd69/toolchain-catalogue.json), [public sync contract](https://github.com/nuxt-layers-test/development-tools/blob/7c6d160bf069d82a63b19903e1a210ab32dafced49ee3bd29082014108c8cd69/CONTRACT.md). The declared Nuxt-layer-development profile records the selected target baseline, not installed resolution. Existing package peers and lockfile remain untouched; authorise sync and package/lockfile reconciliation at implementation. |
@@ -21,7 +21,7 @@ The governing architecture and approved owner contracts take precedence; externa
 
 ## Standards and implementation references
 
-Use the architecture's [reviewed resources](https://github.com/nuxt-layers/architecture/blob/f17a00b5c792dfda059711dbb61f9261a4d5f35d/RESOURCES.md) for exact revisions and applicability. The following are the relevant technical resources, informative except as adopted by governing architecture.
+Use the architecture's [reviewed resources](https://github.com/nuxt-layers/architecture/blob/84976b2ffca079744857db5e713bcba56f2c1639/RESOURCES.md) for exact revisions and applicability. The following are the relevant technical resources, informative except as adopted by governing architecture.
 
 | Reference | Application |
 |---|---|
@@ -36,3 +36,20 @@ Use the architecture's [reviewed resources](https://github.com/nuxt-layers/archi
 ## Reproducible provisioning
 
 Copy missing shared documents with `git -C "$DT" show "$REV:docs/CONTRIBUTING.md" > CONTRIBUTING.md` from a checkout of the recorded revision. Use docs/AGENTS.template.md for the common AGENTS text and root .gitignore for exclusions. Preserve repository-specific additions under a final labelled section. Compare existing common parts against the recorded and proposed revisions before focused updates. Use Development Tools `toolchain sync --check` and explicitly authorised `--apply` only during the manifest/lockfile reconciliation; no command executed in this preparation. Never commit secrets, local provider credentials or generated test data.
+
+## Coordinated owner contract candidates
+
+The target contract pins the exact provider revisions in §3.6. These candidates resolve documentation interfaces, not operational availability. Accept the architecture clarification and corresponding owner contracts before adopting the target as the accepted baseline.
+
+| Owner | Pull request | Immutable head |
+|---|---|---|
+| architecture | [#201](https://github.com/nuxt-layers/architecture/pull/201) | `098cb5588c9c5c101c09a429514727b82bcec455` |
+| privacy | [#1](https://github.com/nuxt-layers/privacy/pull/1) | `fa1a2f74de5adbc5a49e893252f596110ede00a7` |
+| workflow | [#1](https://github.com/nuxt-layers/workflow/pull/1) | `f4e8370510adb4d33b581b785ac753d8f5e2a3a7` |
+| identity | [#57](https://github.com/nuxt-layers/identity/pull/57) | `b382288469e855ad3ff3ce3133d2725a0b03a0e6` |
+| configuration | [#36](https://github.com/nuxt-layers/configuration/pull/36) | `35fb570ac5dbc19325d041f8d8136c6634a5fb2e` |
+| theme-manager | [#50](https://github.com/nuxt-layers/theme-manager/pull/50) | `6405cab32a2d0645075e147c4d09da6486964845` |
+| cryptographic | [#5](https://github.com/nuxt-layers/cryptographic/pull/5) | `b3b1eeb5d393545f7158494552b0c5bfee77c312552bb117d5f27bda36ebf6a3` |
+| authorisation | [#44](https://github.com/nuxt-layers/authorisation/pull/44) | `e24984c2de204b9d0c62f5f16532d95f0eb67d1e` |
+| audit | [#7](https://github.com/nuxt-layers/audit/pull/7) | `80a4010384b09d2fea7629aa88fa469fb6bbff56` |
+| legal-compliance | [#2](https://github.com/nuxt-layers/legal-compliance/pull/2) | `813b83339ec5e9eb0b57486fdf979c35a3e8af65` |

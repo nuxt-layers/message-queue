@@ -47,7 +47,7 @@
     },
     {
       "capability": "Identity",
-      "contractVersion": "1",
+      "contractVersion": "2",
       "optional": false,
       "interfaces": [
         "standing-query"
@@ -65,7 +65,7 @@
     },
     {
       "capability": "Configuration",
-      "contractVersion": "1",
+      "contractVersion": "2",
       "optional": false,
       "interfaces": [
         "effective-settings"
@@ -112,8 +112,7 @@
     },
     {
       "capability": "Privacy",
-      "contractVersion": null,
-      "contractStatus": "unpublished",
+      "contractVersion": "1",
       "optional": false,
       "interfaces": [
         "retention-coordination",
@@ -132,8 +131,7 @@
     },
     {
       "capability": "Workflow",
-      "contractVersion": null,
-      "contractStatus": "unpublished",
+      "contractVersion": "1",
       "optional": true,
       "interfaces": [
         "approval-outcome"
@@ -151,13 +149,12 @@
     },
     {
       "capability": "ThemeManager",
-      "contractVersion": null,
+      "contractVersion": "1",
       "optional": true,
       "interfaces": [
         "effective-theme"
       ],
-      "purpose": "Use effective semantic theme in the optional operator workspace; versioned effective-theme binding is not published in the reviewed root contract.",
-      "contractStatus": "unpublished"
+      "purpose": "Optional operator: effective-theme presentation compatibility 1; headless unaffected."
     }
   ],
   "publicExports": [
@@ -218,6 +215,11 @@
       "port": "MqOptions.providerResources",
       "optional": true,
       "purpose": "Approved scoped reference-provider resources for cutover; missing denies cutover."
+    },
+    {
+      "port": "MqAuthority.legalDisposition",
+      "optional": true,
+      "purpose": "Required for applicable cross-owner legal destructive disposition; refuse when required reservation unavailable."
     }
   ],
   "integration": {
