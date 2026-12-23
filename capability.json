@@ -147,16 +147,17 @@
       "interfaces": [
         "component-library"
       ],
-      "purpose": "Use reusable accessible components in the selected operator workspace."
+      "purpose": "Use reusable accessible components in the selected operator workspace. Development increment 1 is the reviewed provisional interface identifier, not release acceptance."
     },
     {
       "capability": "ThemeManager",
-      "contractVersion": "1",
+      "contractVersion": null,
       "optional": true,
       "interfaces": [
         "effective-theme"
       ],
-      "purpose": "Resolve the effective semantic theme in the selected operator workspace. Version 1 is the proposed target binding compatibility identifier, not an established provider contract version."
+      "purpose": "Use effective semantic theme in the optional operator workspace; versioned effective-theme binding is not published in the reviewed root contract.",
+      "contractStatus": "unpublished"
     }
   ],
   "publicExports": [
@@ -212,6 +213,11 @@
     {
       "port": "MqOptions.diagnostics",
       "optional": true
+    },
+    {
+      "port": "MqOptions.providerResources",
+      "optional": true,
+      "purpose": "Approved scoped reference-provider resources for cutover; missing denies cutover."
     }
   ],
   "integration": {
