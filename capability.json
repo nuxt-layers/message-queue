@@ -82,7 +82,7 @@
       "purpose": "Normalise source-owned safe error definitions through the shared contract."
     },
     {
-      "capability": "UuidGenerator",
+      "capability": "UUIDGenerator",
       "contractVersion": "1",
       "optional": false,
       "interfaces": [
